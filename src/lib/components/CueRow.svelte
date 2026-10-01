@@ -63,8 +63,21 @@
     cues.selectedId = selected ? null : cue.id
     if (!selected) cues.editingId = null
   }
+
+  /** Clicking a line anywhere but its text selects it (then Delete/Backspace removes it). */
+  function select() {
+    if (cues.editingId !== null && cues.editingId !== cue.id) cues.editingId = null
+    cues.selectedId = cue.id
+  }
+
+  function onRowClick(e: MouseEvent) {
+    if ((e.target as HTMLElement).closest('.text, textarea, .more')) return
+    select()
+  }
 </script>
 
+<!-- Row click only selects; the timestamp button is the keyboard-accessible way to do it. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
   class="row"
   class:active
@@ -72,6 +85,7 @@
   data-index={index}
   data-id={cue.id}
   aria-current={active ? 'true' : undefined}
+  onclick={onRowClick}
 >
   <button class="time" title="Jump to {stamp(cue.start)}" onclick={() => onseek(cue.start)}>
     {stamp(cue.start)}
@@ -109,7 +123,6 @@
     {cue}
     prev={cues.list[index - 1]}
     next={cues.list[index + 1]}
-    onedittext={startEdit}
   />
 {/if}
 

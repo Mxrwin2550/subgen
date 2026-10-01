@@ -8,14 +8,12 @@
     cue: Cue
     prev: Cue | undefined
     next: Cue | undefined
-    onedittext: () => void
   }
 
-  let { cue, prev, next, onedittext }: Props = $props()
+  let { cue, prev, next }: Props = $props()
 
   const duration = $derived(player.duration || Infinity)
   const looping = $derived(!!player.loop && player.loop.start === cue.start && player.loop.end === cue.end)
-  const canSplit = $derived(player.currentTime > cue.start + MIN_CUE && player.currentTime < cue.end - MIN_CUE)
 
   const warnings = $derived(
     [
@@ -46,14 +44,6 @@
     if (looping) player.stopLoop()
     else player.playLoop(cue.start, cue.end)
   }
-
-  function insertAfter() {
-    const id = cues.insertAfter(cue.id, player.duration)
-    if (id !== null) {
-      cues.selectedId = id
-      cues.editingId = id
-    }
-  }
 </script>
 
 <div class="popover" role="dialog" aria-label="Line details">
@@ -64,7 +54,6 @@
       validate={validateStart}
       onchange={setStart}
       onnudge={(d) => setStart(cue.start + d)}
-      onplayhead={() => setStart(player.currentTime)}
     />
     <TimeField
       label="End"
@@ -72,7 +61,6 @@
       validate={validateEnd}
       onchange={setEnd}
       onnudge={(d) => setEnd(cue.end + d)}
-      onplayhead={() => setEnd(player.currentTime)}
     />
   </div>
 
@@ -93,14 +81,7 @@
         Play this line
       {/if}
     </button>
-    <button class="btn small" onclick={onedittext}>Edit text</button>
-    <div class="spacer"></div>
-    <button class="btn small" disabled={!canSplit} title="Move the playhead inside this line to split it" onclick={() => cues.split(cue.id, player.currentTime)}>
-      Split at playhead
-    </button>
     <button class="btn small" disabled={!next} onclick={() => cues.mergeNext(cue.id)}>Merge with next</button>
-    <button class="btn small" onclick={insertAfter}>Insert line after</button>
-    <button class="btn small danger" onclick={() => cues.remove(cue.id)}>Delete</button>
   </div>
 </div>
 
@@ -162,10 +143,6 @@
     gap: 6px;
   }
 
-  .spacer {
-    flex: 1;
-  }
-
   :global(.btn.small) {
     height: 26px;
     padding: 0 9px;
@@ -176,9 +153,5 @@
     background: var(--accent);
     border-color: transparent;
     color: var(--on-accent);
-  }
-
-  .btn.danger {
-    color: var(--danger);
   }
 </style>

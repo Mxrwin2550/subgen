@@ -59,6 +59,10 @@
       seekToCue(e.key === 'ArrowDown' ? 1 : -1)
     } else if (e.key === 'Escape') {
       cues.selectedId = null
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && cues.selectedId !== null) {
+      // Delete the selected line (never while typing in a field; Ctrl+Z brings it back).
+      e.preventDefault()
+      cues.remove(cues.selectedId)
     }
   }
 

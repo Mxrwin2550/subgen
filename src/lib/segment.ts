@@ -230,27 +230,6 @@ export function rewrap(text: string): string {
   return wrap(textUnits(flat), lineCharsFor(flat))
 }
 
-/**
- * Splits text at the word boundary closest to `ratio` (0–1) of its length,
- * e.g. the playhead's position within the cue.
- */
-export function splitText(text: string, ratio: number): [string, string] {
-  const units = textUnits(flatten(text))
-  if (units.length < 2) return [flatten(text), '']
-  const total = displayLength(joinText(units))
-  let best = 1
-  let bestDiff = Infinity
-  let acc = 0
-  for (let i = 1; i < units.length; i++) {
-    acc += displayLength(units[i - 1].text)
-    const diff = Math.abs(acc / total - ratio)
-    if (diff < bestDiff) {
-      bestDiff = diff
-      best = i
-    }
-  }
-  return [rewrap(joinText(units.slice(0, best))), rewrap(joinText(units.slice(best)))]
-}
 
 /** Joins two cue texts, adding a space unless both sides are Thai. */
 export function joinTexts(a: string, b: string): string {

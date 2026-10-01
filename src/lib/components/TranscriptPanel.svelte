@@ -2,6 +2,7 @@
   import { transcription } from '../stores/transcription.svelte'
   import { cues } from '../stores/cues.svelte'
   import { player } from '../stores/player.svelte'
+  import { video } from '../stores/video.svelte'
   import CueRow from './CueRow.svelte'
   import { WORDS_PER_CUE_CHOICES } from '../segment'
 
@@ -59,6 +60,18 @@
     if (['PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) pauseFollow()
   }
 
+  /** "+": a new empty line at the very beginning, or after the selected line. */
+  function addLine() {
+    const id = cues.insertLine(cues.selectedId, player.duration)
+    cues.selectedId = id
+    cues.editingId = id
+    // The new row mounts on the next frame; bring it into view.
+    requestAnimationFrame(() => {
+      const row = listEl?.querySelector<HTMLElement>(`[data-id="${id}"]`)
+      row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+  }
+
   function seek(time: number) {
     player.seekToLine(time)
     resumeFollow()
@@ -91,6 +104,17 @@
         {/each}
       </select>
     </label>
+    <button
+      class="icon add"
+      disabled={!video.current || transcription.running}
+      title={cues.selectedId === null ? 'Add a line at the beginning' : 'Add a line after the selected one'}
+      aria-label={cues.selectedId === null ? 'Add a line at the beginning' : 'Add a line after the selected line'}
+      onclick={addLine}
+    >
+      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+    </button>
     {#if cues.list.length}
       <div class="history">
         <button class="icon" disabled={!cues.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" onclick={() => cues.undo()}>
@@ -228,6 +252,16 @@
 
   .icon:disabled {
     opacity: 0.35;
+  }
+
+  .icon.add {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+
+  .icon.add:hover:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
 
   .badge {

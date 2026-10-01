@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { flatten, joinTexts, rewrap, splitText, type Segment } from '../src/lib/segment'
+import { flatten, joinTexts, rewrap, type Segment } from '../src/lib/segment'
 import { cues } from '../src/lib/stores/cues.svelte'
 
 describe('text helpers', () => {
@@ -13,21 +13,6 @@ describe('text helpers', () => {
     const lines = out.split('\n')
     expect(lines).toHaveLength(2)
     expect(Math.abs(lines[0].length - lines[1].length)).toBeLessThan(12)
-  })
-
-  it('splits at the word boundary nearest the ratio', () => {
-    expect(splitText('one two three four', 0.5)).toEqual(['one two', 'three four'])
-    expect(splitText('one two three four', 0.1)).toEqual(['one', 'two three four'])
-    expect(splitText('single', 0.5)).toEqual(['single', ''])
-  })
-
-  it('splits Thai only between words', () => {
-    const [a, b] = splitText('สวัสดีครับวันนี้เราจะมาทำซับไตเติ้ลกัน', 0.5)
-    const words = new Set(
-      [...new Intl.Segmenter('th', { granularity: 'word' }).segment('สวัสดีครับวันนี้เราจะมาทำซับไตเติ้ลกัน')].map((s) => s.index),
-    )
-    expect(a + b).toBe('สวัสดีครับวันนี้เราจะมาทำซับไตเติ้ลกัน')
-    expect(words.has(a.length)).toBe(true)
   })
 
   it('joins with a space except between Thai words', () => {
@@ -83,31 +68,28 @@ describe('cue store editing with undo/redo', () => {
     expect(texts()).toEqual(['second', 'first', 'third'])
   })
 
-  it('splits at a time and merges back', () => {
-    cues.load([{ start: 0, end: 4, text: 'one two three four', tokens: [] }])
+  it('merges with the next line and undoes it', () => {
     const id = cues.list[0].id
-    cues.split(id, 2)
-    expect(cues.list.map((c) => [c.start, c.end, c.text])).toEqual([
-      [0, 2, 'one two'],
-      [2, 4, 'three four'],
-    ])
     cues.mergeNext(id)
-    expect(cues.list.map((c) => [c.start, c.end, c.text])).toEqual([[0, 4, 'one two three four']])
+    expect(cues.list.map((c) => [c.start, c.end, c.text])[0]).toEqual([0, 4, 'first second'])
     cues.undo()
-    cues.undo()
-    expect(cues.list).toHaveLength(1)
-    expect(cues.canUndo).toBe(false)
+    expect(texts()).toEqual(['first', 'second', 'third'])
   })
 
-  it('ignores a split outside the cue', () => {
-    cues.split(cues.list[0].id, 3)
-    expect(cues.list).toHaveLength(3)
-    expect(cues.canUndo).toBe(false)
+  it('inserts at the very beginning when no line is given', () => {
+    cues.load([segment(1.5, 3, 'first'), segment(3, 4, 'second')])
+    const id = cues.insertLine(null, 10)
+    expect(cues.list[0]).toMatchObject({ id, start: 0, end: 1.5, text: '' })
+    expect(texts()).toEqual(['', 'first', 'second'])
+    // Into an empty transcript too.
+    cues.load([])
+    cues.insertLine(null, 10)
+    expect(cues.list.map((c) => [c.start, c.end])).toEqual([[0, 2]])
   })
 
-  it('deletes and inserts, clearing stale selection on undo', () => {
+  it('deletes and inserts after a line, clearing stale selection on undo', () => {
     const second = cues.list[1].id
-    const newId = cues.insertAfter(second, 10)!
+    const newId = cues.insertLine(second, 10)
     expect(cues.list.map((c) => [c.start, c.end, c.text])[2]).toEqual([4, 5, ''])
     cues.selectedId = newId
     cues.undo()

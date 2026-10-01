@@ -4,7 +4,6 @@ import {
   joinTexts,
   newCueId,
   rewrap,
-  splitText,
   type Cue,
   type Segment,
 } from '../segment'
@@ -155,20 +154,6 @@ class CueStore {
     })
   }
 
-  /** Splits a cue at `time`, dividing its text at the nearest word boundary. */
-  split(id: number, time: number) {
-    const cue = this.get(id)
-    if (!cue || time <= cue.start + MIN_CUE || time >= cue.end - MIN_CUE) return
-    const [a, b] = splitText(cue.text, (time - cue.start) / (cue.end - cue.start))
-    const at = round3(time)
-    this.commit((list) => {
-      const i = list.findIndex((c) => c.id === id)
-      const second: Cue = { id: newCueId(), start: at, end: cue.end, text: b }
-      list[i] = { ...list[i], end: at, text: a }
-      list.splice(i + 1, 0, second)
-    })
-  }
-
   /** Merges a cue with the one after it. */
   mergeNext(id: number) {
     const i = this.indexOf(id)
@@ -192,13 +177,15 @@ class CueStore {
     if (this.editingId === id) this.editingId = null
   }
 
-  /** Inserts an empty cue after `id`, filling the gap before the next cue. Returns its id. */
-  insertAfter(id: number, duration: number): number | null {
-    const i = this.indexOf(id)
-    if (i < 0) return null
-    const cur = this.list[i]
+  /**
+   * Inserts an empty line after `afterId`, or at the very beginning when it's null
+   * (or unknown), filling the gap before the next line (up to 2 s). Returns its id.
+   */
+  insertLine(afterId: number | null, duration: number): number {
+    const i = afterId === null ? -1 : this.indexOf(afterId)
+    const prev = i >= 0 ? this.list[i] : undefined
     const next = this.list[i + 1]
-    const start = cur.end
+    const start = prev ? prev.end : 0
     const room = next ? next.start - start : Infinity
     const end = Math.min(duration || Infinity, start + Math.min(2, room >= 0.5 ? room : 2))
     const cue: Cue = { id: newCueId(), start: round3(start), end: round3(Math.max(end, start + MIN_CUE)), text: '' }

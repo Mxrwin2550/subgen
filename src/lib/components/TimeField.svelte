@@ -8,10 +8,9 @@
     validate: (t: number) => string | null
     onchange: (t: number) => void
     onnudge: (delta: number) => void
-    onplayhead: () => void
   }
 
-  let { label, value, validate, onchange, onnudge, onplayhead }: Props = $props()
+  let { label, value, validate, onchange, onnudge }: Props = $props()
 
   let draft = $state<string | null>(null)
   const shown = $derived(draft ?? formatTime(value))
@@ -58,11 +57,6 @@
       {onkeydown}
     />
     <button class="nudge" title="+0.1 s" aria-label="{label} plus 0.1 seconds" onclick={() => onnudge(0.1)}>+</button>
-    <button class="playhead" title="Set to playhead" aria-label="Set {label.toLowerCase()} to playhead" onclick={onplayhead}>
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 1.5v13M4.5 1.5h7L8 5z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
-      </svg>
-    </button>
   </div>
   {#if error}<span class="error">{error}</span>{/if}
 </div>
@@ -108,8 +102,7 @@
     outline-color: var(--danger);
   }
 
-  .nudge,
-  .playhead {
+  .nudge {
     display: grid;
     place-items: center;
     width: 24px;
@@ -122,8 +115,7 @@
     font-size: 14px;
   }
 
-  .nudge:hover,
-  .playhead:hover {
+  .nudge:hover {
     color: var(--accent-text);
     background: var(--accent-soft);
   }
