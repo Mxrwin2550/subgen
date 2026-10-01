@@ -5,6 +5,7 @@
   import VideoPlayer from './lib/components/VideoPlayer.svelte'
   import TranscriptPanel from './lib/components/TranscriptPanel.svelte'
   import ExportBar from './lib/components/ExportBar.svelte'
+  import LinePanel from './lib/components/LinePanel.svelte'
   import { video, VIDEO_EXTENSIONS } from './lib/stores/video.svelte'
   import { transcription } from './lib/stores/transcription.svelte'
   import { cues } from './lib/stores/cues.svelte'
@@ -66,6 +67,17 @@
     }
   }
 
+  /**
+   * Clicking anywhere else clears the selected line, returning the Line panel to
+   * blank. Kept: lines themselves (they select on click), the Line panel, and "+"
+   * (it inserts after the selection, so it must still see it).
+   */
+  function onPointerDown(e: PointerEvent) {
+    if (cues.selectedId === null) return
+    if ((e.target as Element | null)?.closest?.('.row, .line-panel, .icon.add')) return
+    cues.selectedId = null
+  }
+
   // A different video invalidates the previous transcript.
   let lastPath: string | undefined
   $effect(() => {
@@ -98,13 +110,16 @@
   })
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onpointerdown={onPointerDown} />
 
 <main class="app">
   <Toolbar />
   <section class="workspace">
     <VideoPlayer />
-    <TranscriptPanel />
+    <div class="side">
+      <TranscriptPanel />
+      <LinePanel />
+    </div>
   </section>
   <ExportBar />
 
@@ -132,6 +147,13 @@
   .workspace {
     display: grid;
     grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+    gap: var(--gap);
+    min-height: 0;
+  }
+
+  .side {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
     gap: var(--gap);
     min-height: 0;
   }

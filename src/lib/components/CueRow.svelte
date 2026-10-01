@@ -2,7 +2,6 @@
   import { untrack } from 'svelte'
   import type { Cue } from '../segment'
   import { cues } from '../stores/cues.svelte'
-  import CuePopover from './CuePopover.svelte'
 
   interface Props {
     cue: Cue
@@ -59,11 +58,6 @@
     }
   }
 
-  function toggleDetails() {
-    cues.selectedId = selected ? null : cue.id
-    if (!selected) cues.editingId = null
-  }
-
   /** Clicking a line anywhere but its text selects it (then Delete/Backspace removes it). */
   function select() {
     if (cues.editingId !== null && cues.editingId !== cue.id) cues.editingId = null
@@ -71,7 +65,7 @@
   }
 
   function onRowClick(e: MouseEvent) {
-    if ((e.target as HTMLElement).closest('.text, textarea, .more')) return
+    if ((e.target as HTMLElement).closest('.text, textarea')) return
     select()
   }
 </script>
@@ -105,34 +99,15 @@
       {cue.text || 'Empty line — click to type'}
     </button>
   {/if}
-
-  <button
-    class="more"
-    aria-label={selected ? 'Hide details' : 'Show details'}
-    aria-expanded={selected}
-    onclick={toggleDetails}
-  >
-    <svg width="10" height="10" viewBox="0 0 10 6" aria-hidden="true">
-      <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-  </button>
 </div>
-
-{#if selected}
-  <CuePopover
-    {cue}
-    prev={cues.list[index - 1]}
-    next={cues.list[index + 1]}
-  />
-{/if}
 
 <style>
   .row {
     position: relative;
     display: grid;
-    grid-template-columns: 58px 1fr 22px;
+    grid-template-columns: 58px 1fr;
     gap: 6px;
-    padding: 5px 4px 5px 8px;
+    padding: 5px 8px 5px 8px;
     border-radius: var(--radius-sm);
     transition: background 0.2s var(--ease);
   }
@@ -211,37 +186,5 @@
     line-height: 1.45;
     resize: none;
     user-select: text;
-  }
-
-  .more {
-    align-self: start;
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    margin-top: 1px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: none;
-    color: var(--text-3);
-    opacity: 0;
-    transition: opacity 0.15s var(--ease), transform 0.2s var(--ease);
-  }
-
-  .row:hover .more,
-  .row.selected .more,
-  .more:focus-visible {
-    opacity: 1;
-  }
-
-  .row.selected .more {
-    transform: rotate(180deg);
-    color: var(--accent-text);
-  }
-
-  .more:hover {
-    background: var(--accent-soft);
-    color: var(--accent-text);
   }
 </style>
