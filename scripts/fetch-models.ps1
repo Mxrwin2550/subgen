@@ -16,8 +16,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Runs on Windows PowerShell 5.1 and on PowerShell 7 (macOS: brew install --cask powershell).
+$curl = if ($env:OS -eq 'Windows_NT') { 'curl.exe' } else { 'curl' }
 
-$dest = Join-Path $PSScriptRoot '..\src-tauri\models'
+# Forward slashes work on both Windows and macOS.
+$dest = Join-Path $PSScriptRoot '../src-tauri/models'
 New-Item -ItemType Directory -Force $dest | Out-Null
 if ($Models -contains 'all') { $Models = @('small', 'large') }
 
@@ -29,8 +32,8 @@ foreach ($m in $Models) {
             if (Test-Path $target) { Write-Host "$file already present, skipping."; continue }
             Write-Host "Downloading $file ..."
             $tmp = "$target.part"
-            # curl.exe ships with Windows 10+ and resumes interrupted downloads (-C -).
-            curl.exe -L --fail --retry 3 -C - -o $tmp "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file"
+            # curl ships with Windows 10+ and macOS, and resumes interrupted downloads (-C -).
+            & $curl -L --fail --retry 3 -C - -o $tmp "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file"
             if ($LASTEXITCODE -ne 0) { throw "Download of $file failed (curl exit $LASTEXITCODE)." }
             Move-Item -Force $tmp $target
             Write-Host ("  saved {0} ({1:N0} MB)" -f $file, ((Get-Item $target).Length / 1MB))

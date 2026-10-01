@@ -6,9 +6,11 @@
 :root {
   color-scheme: light dark;
 
-  /* Inter has no Thai glyphs; Leelawadee UI is Windows' built-in Thai UI font. */
-  --font: 'Inter Variable', 'Leelawadee UI', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  /* Inter has no Thai glyphs: Thai falls back to the system's Thai UI font
+     (Leelawadee UI on Windows, Sukhumvit Set / Thonburi on macOS). */
+  --font: 'Inter Variable', 'Leelawadee UI', 'Sukhumvit Set', 'Thonburi', 'Segoe UI Variable', 'Segoe UI',
+    -apple-system, system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, ui-monospace, monospace;
 
   --text: #1d1d1f;
   --text-2: #6e6e73;

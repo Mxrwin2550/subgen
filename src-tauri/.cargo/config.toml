@@ -1,6 +1,10 @@
 # NOTE: whisper-rs-sys doesn't tell Cargo to rebuild when these change. After
 # editing, run: cargo clean -p whisper-rs-sys (add --release for release builds).
 #
+# These defaults are for Windows (MSVC, x86-64). Cargo's [env] never overrides a
+# variable that is already set, so macOS builds set their own values first:
+# see scripts/build-macos.sh and .github/workflows/build.yml.
+#
 # whisper.cpp CPU features. The default (GGML_NATIVE) tunes for the build
 # machine's exact CPU, which can crash on older PCs; target AVX2 instead,
 # which every Intel/AMD CPU from roughly 2013 on supports.

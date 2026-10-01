@@ -1,47 +1,72 @@
-# Svelte + TS + Vite
+# SubGen
 
-This template should help get you started developing with Svelte and TypeScript in Vite.
+Offline video → subtitle (.srt) editor for **Thai and English**, for Windows and macOS.
+Transcribes on your computer with Whisper (no internet, no upload), lets you fix text and
+timing, then save the `.srt` or drag it straight into CapCut.
 
-## Recommended IDE Setup
+## Download & install
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode).
+Get the installer for your computer from the project's **Releases** page (or from the
+latest run on the **Actions** tab):
 
-## Need an official Svelte framework?
+| Computer | File |
+|---|---|
+| Windows 10/11 (64-bit) | `SubGen_x.y.z_x64-setup.exe` |
+| Mac with Apple Silicon (M1–M4) | `SubGen_x.y.z_aarch64.dmg` |
+| Mac with Intel processor | `SubGen_x.y.z_x64.dmg` |
 
-Check out [SvelteKit](https://github.com/sveltejs/kit#readme), which is also powered by Vite. Deploy anywhere with its serverless-first approach and adapt to various platforms, with out of the box support for TypeScript, SCSS, and Less, and easily-added support for mdsvex, GraphQL, PostCSS, Tailwind CSS, and more.
+The download is about 1.2 GB because both speech models are included; after installing,
+SubGen works fully offline.
 
-## Technical considerations
+### Windows
+1. Run the `.exe`. It installs for your account (no admin needed).
+2. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**
+   (shown because the app isn't code-signed).
 
-**Why use this over SvelteKit?**
+### macOS (11 Big Sur or newer)
+1. Open the `.dmg` and drag **SubGen** into **Applications**.
+2. The first time, macOS blocks it because it isn't notarized by Apple:
+   - Open SubGen once (it will be refused), then go to **System Settings → Privacy &
+     Security**, scroll down and click **Open Anyway** next to SubGen.
+   - Or, in Terminal: `xattr -cr /Applications/SubGen.app`
+3. After that it opens normally.
 
-- It brings its own routing solution which might not be preferable for some users.
-- It is first and foremost a framework that just happens to use Vite under the hood, not a Vite app.
+### Requirements
+- Windows: a CPU with AVX2 (practically any Intel/AMD from ~2013 on).
+- macOS 11+, Apple Silicon or Intel.
+- ~1.3 GB disk, 8 GB RAM recommended.
+- A 5-minute Thai video takes roughly 2–3× its length to transcribe with **Large**
+  (depends on the computer).
 
-This template contains as little as possible to get started with Vite + TypeScript + Svelte, while taking into account the developer experience with regards to HMR and intellisense. It demonstrates capabilities on par with the other `create-vite` templates and is a good starting point for beginners dipping their toes into a Vite + Svelte project.
+## Using SubGen
+1. **Upload video** (MP4, MOV, M4V, WEBM, up to 5 minutes) or drop it on the window.
+2. Choose **Model** (Large for Thai, Small for fast English) and **Language**, then **Transcribe**.
+3. Fix the transcript: click a line's text to edit it; click elsewhere on a line to select it,
+   then adjust timing in the **Line** panel or press Delete/Backspace to remove it;
+   **+** adds a line. Undo: Ctrl+Z (⌘Z on Mac).
+4. **Confirm**, then **Save .srt**, or drag the `.srt` chip into CapCut.
 
-Should you later need the extended capabilities and extensibility provided by SvelteKit, the template has been structured similarly to SvelteKit so that it is easy to migrate.
+## Building from source
+Models aren't stored in git; the scripts download/convert them (~1.2 GB).
 
-**Why `global.d.ts` instead of `compilerOptions.types` inside `jsconfig.json` or `tsconfig.json`?**
-
-Setting `compilerOptions.types` shuts out all other types not explicitly listed in the configuration. Using triple-slash references keeps the default TypeScript setting of accepting type information from the entire workspace, while also adding `svelte` and `vite/client` type information.
-
-**Why include `.vscode/extensions.json`?**
-
-Other templates indirectly recommend extensions via the README, but this file allows VS Code to prompt the user to install the recommended extension upon opening the project.
-
-**Why enable `allowJs` in the TS template?**
-
-While `allowJs: false` would indeed prevent the use of `.js` files in the project, it does not prevent the use of JavaScript syntax in `.svelte` files. In addition, it would force `checkJs: false`, bringing the worst of both worlds: not being able to guarantee the entire codebase is TypeScript, and also having worse typechecking for the existing JavaScript. In addition, there are valid use cases in which a mixed codebase may be relevant.
-
-**Why is HMR not preserving my local component state?**
-
-HMR state preservation comes with a number of gotchas! It has been disabled by default in both `svelte-hmr` and `@sveltejs/vite-plugin-svelte` due to its often surprising behavior. You can read the details [here](https://github.com/rixo/svelte-hmr#svelte-hmr).
-
-If you have state that's important to retain within a component, consider creating an external store which would not be replaced by HMR.
-
-```ts
-// store.ts
-// An extremely simple external store
-import { writable } from 'svelte/store'
-export default writable(0)
+**Windows** (Rust, Node.js, Visual Studio C++ Build Tools, CMake, LLVM, Python 3):
+```powershell
+./scripts/fetch-models.ps1
+npm ci
+npm run tauri build      # → src-tauri/target/release/bundle/nsis/
 ```
+
+**macOS** (Xcode Command Line Tools, Rust, Node.js, CMake, PowerShell 7, Python 3):
+```bash
+./scripts/build-macos.sh # → src-tauri/target/release/bundle/dmg/
+```
+
+**Both, automatically:** the GitHub Actions workflow in `.github/workflows/build.yml` builds
+all three installers on GitHub's Windows and Mac machines.
+
+## Credits
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) via whisper-rs
+- [Thonburian Whisper](https://huggingface.co/biodatlab/whisper-th-large-v3-combined)
+  by biodatlab (Apache-2.0), the Thai model behind "Large"
+- OpenAI Whisper Small (MIT)
+- Built with [Tauri](https://tauri.app) and [Svelte](https://svelte.dev)

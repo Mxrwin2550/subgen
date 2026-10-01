@@ -6,6 +6,7 @@
   import TranscriptPanel from './lib/components/TranscriptPanel.svelte'
   import ExportBar from './lib/components/ExportBar.svelte'
   import LinePanel from './lib/components/LinePanel.svelte'
+  import { isCommandKey } from './lib/platform'
   import { video, VIDEO_EXTENSIONS } from './lib/stores/video.svelte'
   import { transcription } from './lib/stores/transcription.svelte'
   import { cues } from './lib/stores/cues.svelte'
@@ -41,7 +42,8 @@
     const typing = isTextInput(e.target)
     const key = e.key.toLowerCase()
 
-    if (e.ctrlKey && !e.altKey && (key === 'z' || key === 'y')) {
+    // Undo: Ctrl+Z / ⌘Z. Redo: Ctrl+Y, Ctrl+Shift+Z / ⌘⇧Z.
+    if (isCommandKey(e) && !e.altKey && (key === 'z' || key === 'y')) {
       if (typing) return // native undo inside the field being edited
       e.preventDefault()
       if (key === 'y' || e.shiftKey) cues.redo()

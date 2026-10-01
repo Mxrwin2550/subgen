@@ -3,6 +3,7 @@
   import { video, VIDEO_EXTENSIONS } from '../stores/video.svelte'
   import { splitPath } from '../format'
   import { transcription, type LangId } from '../stores/transcription.svelte'
+  import { isCommandKey, shortcut } from '../platform'
   const busy = $derived(video.loading || transcription.running)
   // whisper.cpp reports progress only after each 30 s window, so spin until the first report.
   const indeterminate = $derived(transcription.phase === 'extracting' || transcription.progress === 0)
@@ -64,7 +65,7 @@
       <div class="menu" role="menu">
         <button class="item" role="menuitem" onclick={chooseFile}>
           Choose file…
-          <span class="kbd">Ctrl+O</span>
+          <span class="kbd">{shortcut('O')}</span>
         </button>
         <div class="sep"></div>
         <div class="label">Recent</div>
@@ -155,7 +156,7 @@
 
 <svelte:document
   onkeydown={(e) => {
-    if (e.ctrlKey && e.key.toLowerCase() === 'o') {
+    if (isCommandKey(e) && e.key.toLowerCase() === 'o') {
       e.preventDefault()
       if (!busy) chooseFile()
     }

@@ -5,6 +5,7 @@
   import { video } from '../stores/video.svelte'
   import CueRow from './CueRow.svelte'
   import { WORDS_PER_CUE_CHOICES } from '../segment'
+  import { isMac, shortcut } from '../platform'
 
   const LANG_NAMES: Record<string, string> = { th: 'Thai', en: 'English' }
   const RESUME_AFTER_MS = 5000
@@ -117,12 +118,12 @@
     </button>
     {#if cues.list.length}
       <div class="history">
-        <button class="icon" disabled={!cues.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" onclick={() => cues.undo()}>
+        <button class="icon" disabled={!cues.canUndo} title="Undo ({shortcut('Z')})" aria-label="Undo" onclick={() => cues.undo()}>
           <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M5.5 3 2.5 6l3 3M2.5 6h7a4 4 0 0 1 0 8H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </button>
-        <button class="icon" disabled={!cues.canRedo} title="Redo (Ctrl+Y)" aria-label="Redo" onclick={() => cues.redo()}>
+        <button class="icon" disabled={!cues.canRedo} title="Redo ({isMac ? shortcut('Z', true) : shortcut('Y')})" aria-label="Redo" onclick={() => cues.redo()}>
           <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M10.5 3l3 3-3 3M13.5 6h-7a4 4 0 0 0 0 8H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
           </svg>

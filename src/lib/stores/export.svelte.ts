@@ -3,6 +3,7 @@ import { save } from '@tauri-apps/plugin-dialog'
 import { startDrag } from '@crabnebula/tauri-plugin-drag'
 import { toSrt } from '../srt'
 import { splitPath } from '../format'
+import { joinPath } from '../platform'
 import { cues } from './cues.svelte'
 import { video } from './video.svelte'
 
@@ -70,7 +71,7 @@ class ExportStore {
       const folder = video.current ? splitPath(video.current.path).folder : ''
       const target = await save({
         title: 'Save subtitles',
-        defaultPath: folder ? `${folder}\\${this.fileName}` : this.fileName,
+        defaultPath: joinPath(folder, this.fileName),
         filters: [{ name: 'SubRip subtitles', extensions: ['srt'] }],
       })
       if (!target) return
