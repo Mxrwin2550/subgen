@@ -16,7 +16,7 @@ export const MIN_CUE = 0.1
 const clone = (list: Cue[]) => list.map((c) => ({ ...c }))
 const round3 = (n: number) => Math.round(n * 1000) / 1000
 
-const LAYOUT_KEY = 'subtly.layout'
+const LAYOUT_KEY = 'subgen.layout'
 
 function readWordsPerCue(): number | null {
   try {

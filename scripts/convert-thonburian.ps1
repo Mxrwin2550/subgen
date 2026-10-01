@@ -1,5 +1,5 @@
 <#
-  Builds src-tauri/models/ggml-thonburian-large-v3-q5_0.bin, Subtly's "Large" model:
+  Builds src-tauri/models/ggml-thonburian-large-v3-q5_0.bin, SubGen's "Large" model:
   Thonburian Whisper (biodatlab/whisper-th-large-v3-combined, Apache-2.0), a Thai
   fine-tune of Whisper Large-v3, converted to whisper.cpp GGML and quantized to q5_0.
 
@@ -9,12 +9,12 @@
     3. quantize to q5_0 with whisper-quantize (~1 GB)
 
   Needs: git, Python 3 on PATH or -Python, CMake + Visual Studio C++ build tools.
-  Work files go to -WorkDir (default: %TEMP%\subtly-thonburian) and can be deleted afterwards.
+  Work files go to -WorkDir (default: %TEMP%\subgen-thonburian) and can be deleted afterwards.
 
   Usage:  ./scripts/convert-thonburian.ps1 [-WorkDir D:\somewhere] [-Python C:\path\python.exe]
 #>
 param(
-    [string]$WorkDir = (Join-Path $env:TEMP 'subtly-thonburian'),
+    [string]$WorkDir = (Join-Path $env:TEMP 'subgen-thonburian'),
     [string]$Python = 'python',
     [string]$Output = (Join-Path $PSScriptRoot '..\src-tauri\models\ggml-thonburian-large-v3-q5_0.bin')
 )

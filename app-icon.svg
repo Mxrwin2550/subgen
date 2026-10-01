@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- SubGen app icon: two colours only (orange #F97316, white).
+       A sound waveform (left) turning into subtitle lines (right): speech → captions.
+       Bold strokes so it still reads at 16–32 px (taskbar, title bar). -->
+  <rect width="1024" height="1024" rx="232" fill="#F97316"/>
+  <g fill="#FFFFFF">
+    <!-- waveform -->
+    <rect x="176" y="400" width="88" height="224" rx="44"/>
+    <rect x="300" y="296" width="88" height="432" rx="44"/>
+    <rect x="424" y="360" width="88" height="304" rx="44"/>
+    <!-- caption lines -->
+    <rect x="548" y="388" width="300" height="104" rx="52"/>
+    <rect x="548" y="532" width="212" height="104" rx="52"/>
+  </g>
+</svg>

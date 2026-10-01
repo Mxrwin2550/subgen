@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn save_rejects_other_extensions() {
-        let dir = std::env::temp_dir().join(format!("subtly-save-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("subgen-save-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
 
         let bad = dir.join("notes.txt");

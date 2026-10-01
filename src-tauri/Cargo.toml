@@ -1,8 +1,8 @@
 [package]
-name = "subtly"
+name = "subgen"
 version = "0.1.0"
 description = "Offline Thai/English video to SRT editor"
-authors = ["Subtly"]
+authors = ["SubGen"]
 license = ""
 repository = ""
 edition = "2024"
@@ -11,7 +11,7 @@ rust-version = "1.90"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-name = "subtly_lib"
+name = "subgen_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

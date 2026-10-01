@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Subtly",
+  "productName": "SubGen",
   "version": "0.1.0",
-  "identifier": "com.subtly.app",
+  "identifier": "com.subgen.app",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Subtly",
+        "title": "SubGen",
         "width": 1200,
         "height": 760,
         "minWidth": 900,

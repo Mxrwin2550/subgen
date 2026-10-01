@@ -4,7 +4,7 @@ import { formatClock } from '../format'
 export const MAX_DURATION_S = 300
 export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm']
 
-const RECENTS_KEY = 'subtly.recentVideos'
+const RECENTS_KEY = 'subgen.recentVideos'
 const MAX_RECENTS = 5
 
 export interface LoadedVideo {
@@ -97,7 +97,7 @@ class VideoStore {
       }
       if (duration > MAX_DURATION_S + 0.5) {
         throw new Error(
-          `“${info.name}” is ${formatClock(duration)} long. Subtly handles videos up to 5 minutes.`,
+          `“${info.name}” is ${formatClock(duration)} long. SubGen handles videos up to 5 minutes.`,
         )
       }
 

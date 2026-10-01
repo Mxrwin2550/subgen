@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn finds_first_existing_file_in_priority_order() {
-        let root = std::env::temp_dir().join(format!("subtly-models-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("subgen-models-test-{}", std::process::id()));
         let (a, b) = (root.join("a"), root.join("b"));
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();

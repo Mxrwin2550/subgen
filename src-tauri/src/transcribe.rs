@@ -71,7 +71,7 @@ pub struct TranscribeState {
 }
 
 /// Opts the process out of Windows 11 power throttling (EcoQoS) while alive.
-/// Otherwise a minimized or background Subtly gets moved to efficiency cores:
+/// Otherwise a minimized or background SubGen gets moved to efficiency cores:
 /// measured 12 s of audio taking 60 s (Small) / 309 s (Large) instead of ~14 s.
 struct FullSpeed;
 

@@ -16,7 +16,7 @@ if (import.meta.env.DEV) {
     import('./lib/stores/player.svelte'),
     import('./lib/stores/export.svelte'),
   ]).then(([{ video }, { transcription }, { cues }, { player }, { exporter }]) => {
-    ;(window as any).__subtly = { video, transcription, cues, player, exporter }
+    ;(window as any).__subgen = { video, transcription, cues, player, exporter }
   })
 }
 

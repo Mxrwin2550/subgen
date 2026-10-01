@@ -22,7 +22,7 @@ interface TranscribeResult {
 
 export type Phase = 'idle' | 'extracting' | 'transcribing' | 'done' | 'cancelled' | 'error'
 
-const PREFS_KEY = 'subtly.prefs'
+const PREFS_KEY = 'subgen.prefs'
 
 function readPrefs(): { model?: ModelId; lang?: LangId } {
   try {
