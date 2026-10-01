@@ -1,0 +1,18 @@
+# NOTE: whisper-rs-sys doesn't tell Cargo to rebuild when these change. After
+# editing, run: cargo clean -p whisper-rs-sys (add --release for release builds).
+#
+# whisper.cpp CPU features. The default (GGML_NATIVE) tunes for the build
+# machine's exact CPU, which can crash on older PCs; target AVX2 instead,
+# which every Intel/AMD CPU from roughly 2013 on supports.
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+
+# In `cargo build --release` the cmake crate replaces CMake's Release flags with
+# "-nologo -MD -Brepro -W0" (no /O2), so whisper.cpp was built unoptimized:
+# 58 s instead of 7 s for 10.6 s of audio with Small. Pin the optimized flags.
+CMAKE_C_FLAGS_RELEASE = "/MD /O2 /Ob2 /DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "/MD /O2 /Ob2 /DNDEBUG"

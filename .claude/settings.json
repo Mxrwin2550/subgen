@@ -1,0 +1,5 @@
+ {
+    "permissions": {
+        "allow": ["PowerShell", "Edit", "Write", "Read", "Glob", "Grep"]
+    }
+}
