@@ -3,8 +3,13 @@ use std::path::Path;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-/// Containers WebView2 can play natively (no bundled FFmpeg).
-pub const SUPPORTED_EXTENSIONS: &[&str] = &["mp4", "mov", "m4v", "webm"];
+/// Video files SubGen opens. The WebView plays the common ones directly; anything it
+/// can't play gets a preview copy made by the bundled FFmpeg (see media.rs).
+pub const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "mp4", "mov", "m4v", "webm", "mkv", "avi", "wmv", "flv", "mpg", "mpeg", "m2v", "mts", "m2ts", "ts",
+    "3gp", "3g2", "ogv", "vob", "asf", "dv", "mxf", "f4v", "divx", "hevc",
+];
+pub const UNSUPPORTED: &str = "This file type isn't supported. Use a video file such as MP4, MOV, MKV, AVI or WMV.";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,7 +31,7 @@ pub fn open_video(app: AppHandle, path: String) -> Result<VideoInfo, String> {
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
     if !SUPPORTED_EXTENSIONS.contains(&ext.as_str()) {
-        return Err("This format isn't supported. Use MP4, MOV, M4V or WEBM.".into());
+        return Err(UNSUPPORTED.into());
     }
 
     let meta = std::fs::metadata(file).map_err(|_| "The file could not be found.".to_string())?;

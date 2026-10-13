@@ -2,7 +2,8 @@
 //!
 //! The WebView normally decodes the audio itself (decodeAudioData). WebView2 on
 //! Windows handles MP4/MOV, but WKWebView on macOS often refuses video containers,
-//! iPhone .MOV files especially. This decodes the first audio track in Rust instead.
+//! iPhone .MOV files especially. This decodes the audio in Rust instead, with
+//! Symphonia, or with the bundled FFmpeg for formats Symphonia doesn't know.
 
 use std::fs::File;
 use std::path::Path;
@@ -16,7 +17,8 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use tauri::ipc::Response;
 
-use crate::video::SUPPORTED_EXTENSIONS;
+use crate::media;
+use crate::video::{SUPPORTED_EXTENSIONS, UNSUPPORTED};
 
 const NO_AUDIO: &str = "This video has no audio track, or its audio format can't be decoded.";
 
@@ -48,13 +50,20 @@ pub fn decode(path: &Path) -> Result<MonoAudio, String> {
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
     if !SUPPORTED_EXTENSIONS.contains(&ext.as_str()) {
-        return Err("This format isn't supported. Use MP4, MOV, M4V or WEBM.".into());
+        return Err(UNSUPPORTED.into());
     }
-    let file = File::open(path).map_err(|_| "The file could not be found.".to_string())?;
+    if !path.is_file() {
+        return Err("The file could not be found.".into());
+    }
+    // Symphonia is fast and covers the usual phone/camera files; FFmpeg covers the rest.
+    decode_symphonia(path, &ext).or_else(|_| media::decode_audio(path))
+}
 
+fn decode_symphonia(path: &Path, ext: &str) -> Result<MonoAudio, String> {
+    let file = File::open(path).map_err(|_| "The file could not be found.".to_string())?;
     let mut hint = Hint::new();
     // QuickTime .mov and .m4v use the same ISO base media layout as .mp4.
-    hint.with_extension(if ext == "webm" { "webm" } else { "mp4" });
+    hint.with_extension(if matches!(ext, "mov" | "m4v") { "mp4" } else { ext });
     let probed = symphonia::default::get_probe()
         .format(
             &hint,
@@ -65,16 +74,18 @@ pub fn decode(path: &Path) -> Result<MonoAudio, String> {
         .map_err(|_| NO_AUDIO.to_string())?;
     let mut format = probed.format;
 
-    let track = format
+    // The first audio track Symphonia can decode (an iPhone clip may lead with spatial audio).
+    let (track_id, mut rate, mut decoder) = format
         .tracks()
         .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL && t.codec_params.sample_rate.is_some())
+        .filter(|t| t.codec_params.codec != CODEC_TYPE_NULL && t.codec_params.sample_rate.is_some())
+        .find_map(|t| {
+            let decoder = symphonia::default::get_codecs()
+                .make(&t.codec_params, &DecoderOptions::default())
+                .ok()?;
+            Some((t.id, t.codec_params.sample_rate.unwrap_or(0), decoder))
+        })
         .ok_or_else(|| NO_AUDIO.to_string())?;
-    let track_id = track.id;
-    let mut rate = track.codec_params.sample_rate.unwrap_or(0);
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(|_| NO_AUDIO.to_string())?;
 
     let mut samples = Vec::new();
     loop {
@@ -131,6 +142,6 @@ mod tests {
 
     #[test]
     fn rejects_other_formats() {
-        assert!(decode(Path::new("clip.avi")).unwrap_err().contains("isn't supported"));
+        assert!(decode(Path::new("notes.txt")).unwrap_err().contains("isn't supported"));
     }
 }

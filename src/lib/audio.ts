@@ -7,9 +7,9 @@ const CANT_DECODE = "This video has no audio track, or its audio format can't be
 
 /**
  * Reads the audio track of a video as 16 kHz mono Float32.
- * The backend decodes it natively (same result on Windows and macOS, where
- * WKWebView can't decode audio inside most video files). Formats it doesn't
- * know (e.g. Opus in WEBM) fall back to the WebView's own decoder.
+ * The backend decodes it natively, with the bundled FFmpeg for unusual formats
+ * (same result on Windows and macOS, where WKWebView can't decode audio inside
+ * most video files). The WebView's own decoder is a last resort.
  */
 export async function extractAudio(path: string, src: string, signal?: AbortSignal): Promise<Float32Array> {
   let decoded: AudioBuffer

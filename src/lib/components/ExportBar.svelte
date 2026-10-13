@@ -49,7 +49,7 @@
       <button class="dismiss" aria-label="Dismiss" onclick={dismiss}>✕</button>
     </span>
   {:else if video.loading}
-    <span class="status">Opening video…</span>
+    <span class="status">{video.status}</span>
   {:else if exporter.note}
     <span class="status ok" title={exporter.note}>
       <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">

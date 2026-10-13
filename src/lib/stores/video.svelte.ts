@@ -2,7 +2,11 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { formatClock } from '../format'
 
 export const MAX_DURATION_S = 300
-export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm']
+/** Same list as SUPPORTED_EXTENSIONS in src-tauri/src/video.rs. */
+export const VIDEO_EXTENSIONS = [
+  'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', 'm2v', 'mts', 'm2ts', 'ts',
+  '3gp', '3g2', 'ogv', 'vob', 'asf', 'dv', 'mxf', 'f4v', 'divx', 'hevc',
+]
 
 const RECENTS_KEY = 'subgen.recentVideos'
 const MAX_RECENTS = 5
@@ -11,7 +15,7 @@ export interface LoadedVideo {
   path: string
   name: string
   size: number
-  /** asset:// URL the <video> element streams from */
+  /** asset:// URL the <video> element streams from: the file itself, or a preview copy */
   src: string
   duration: number
 }
@@ -20,6 +24,11 @@ interface VideoInfo {
   path: string
   name: string
   size: number
+}
+
+interface Preview {
+  path: string
+  duration: number
 }
 
 function readRecents(): string[] {
@@ -39,7 +48,11 @@ function writeRecents(list: string[]) {
   }
 }
 
-/** Loads only the metadata of a video to learn its duration, without showing it. */
+/**
+ * Loads only the metadata of a video to learn its duration, without showing it.
+ * Rejects when the WebView can't show the picture (unknown container or codec,
+ * e.g. MKV/AVI, or HEVC on Windows where only the audio would play).
+ */
 function probeDuration(src: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = document.createElement('video')
@@ -51,8 +64,10 @@ function probeDuration(src: string): Promise<number> {
     }
     probe.onloadedmetadata = () => {
       const d = probe.duration
+      const hasPicture = probe.videoWidth > 0
       done()
-      resolve(d)
+      if (hasPicture) resolve(d)
+      else reject(new Error('unplayable'))
     }
     probe.onerror = () => {
       done()
@@ -65,6 +80,8 @@ function probeDuration(src: string): Promise<number> {
 class VideoStore {
   current = $state<LoadedVideo | null>(null)
   loading = $state(false)
+  /** What's happening while loading, for the UI. */
+  status = $state('Opening video…')
   error = $state<string | null>(null)
   recents = $state<string[]>(readRecents())
 
@@ -72,6 +89,7 @@ class VideoStore {
   async open(path: string) {
     if (this.loading) return
     this.loading = true
+    this.status = 'Opening video…'
     this.error = null
     try {
       let info: VideoInfo
@@ -82,14 +100,19 @@ class VideoStore {
         throw new Error(String(e))
       }
 
-      const src = convertFileSrc(info.path)
+      let src = convertFileSrc(info.path)
       let duration: number
       try {
         duration = await probeDuration(src)
       } catch {
-        throw new Error(
-          `“${info.name}” can't be played. Its codec may not be supported — try an H.264 MP4.`,
-        )
+        // The WebView can't play it: show a preview copy made by FFmpeg instead.
+        // Transcription and the .srt still use the original file.
+        this.status = 'Preparing video for playback…'
+        const preview = await invoke<Preview>('make_preview', { path: info.path }).catch((e) => {
+          throw new Error(String(e))
+        })
+        src = convertFileSrc(preview.path)
+        duration = await probeDuration(src).catch(() => preview.duration)
       }
 
       if (!Number.isFinite(duration) || duration <= 0) {

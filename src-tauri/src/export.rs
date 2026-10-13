@@ -34,8 +34,15 @@ fn write_file(path: &Path, contents: &str) -> Result<(), String> {
     std::fs::write(path, contents.as_bytes()).map_err(|e| format!("Could not write {}: {e}", path.display()))
 }
 
+/// Earlier export versions kept around (a drop may still be reading the previous one).
+const EXPORTS_KEEP: usize = 3;
+
 /// Writes the confirmed subtitles to the app's export folder so the file can be
 /// dragged into other apps. Called again after every edit so drags use the latest text.
+///
+/// Every version goes to its own subfolder (same file name, new path): editors such
+/// as CapCut remember a file they already imported by its path and would otherwise
+/// keep using the old subtitles.
 #[tauri::command]
 pub fn write_export(app: AppHandle, video_name: String, contents: String) -> Result<ExportPaths, String> {
     let dir: PathBuf = app
@@ -43,10 +50,23 @@ pub fn write_export(app: AppHandle, video_name: String, contents: String) -> Res
         .app_cache_dir()
         .map_err(|e| format!("No cache folder: {e}"))?
         .join("exports");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    write_export_in(&dir, &video_name, &contents)
+}
 
-    let srt = dir.join(srt_file_name(&video_name));
-    write_file(&srt, &contents)?;
+fn write_export_in(dir: &Path, video_name: &str, contents: &str) -> Result<ExportPaths, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let version_dir = (0..)
+        .map(|n| dir.join(format!("{stamp}-{n}")))
+        .find(|d| !d.exists())
+        .expect("a free folder name");
+    std::fs::create_dir_all(&version_dir).map_err(|e| format!("Could not create {}: {e}", version_dir.display()))?;
+
+    let srt = version_dir.join(srt_file_name(video_name));
+    write_file(&srt, contents)?;
+    prune_versions(dir);
 
     let icon = dir.join("drag-icon.png");
     if !icon.is_file() {
@@ -57,6 +77,31 @@ pub fn write_export(app: AppHandle, video_name: String, contents: String) -> Res
         srt: srt.to_string_lossy().into_owned(),
         icon: icon.to_string_lossy().into_owned(),
     })
+}
+
+/// Deletes all but the newest version folders (also old loose .srt files from earlier builds).
+fn prune_versions(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut versions = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            versions.push(path);
+        } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("srt")) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    // Folder names start with a millisecond timestamp, so they sort by age.
+    versions.sort_by_key(|p| {
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut parts = name.split('-');
+        let ms = parts.next().and_then(|s| s.parse::<u128>().ok()).unwrap_or(0);
+        let n = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+        std::cmp::Reverse((ms, n))
+    });
+    for old in versions.into_iter().skip(EXPORTS_KEEP) {
+        let _ = std::fs::remove_dir_all(old);
+    }
 }
 
 /// Saves the subtitles where the user chose in the Save dialog.
@@ -86,6 +131,23 @@ mod tests {
         assert_eq!(srt_file_name(".mp4"), ".mp4.srt");
         assert_eq!(srt_file_name(""), "subtitles.srt");
         assert_eq!(srt_file_name("..."), "subtitles.srt");
+    }
+
+    #[test]
+    fn each_export_gets_a_new_path_and_old_ones_are_pruned() {
+        let dir = std::env::temp_dir().join(format!("subgen-export-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = write_export_in(&dir, "Clip.MOV", "one").unwrap();
+        let second = write_export_in(&dir, "Clip.MOV", "two").unwrap();
+        assert_ne!(first.srt, second.srt, "a new version must not reuse the old path");
+        assert!(second.srt.ends_with("Clip.srt"));
+        assert_eq!(std::fs::read_to_string(&second.srt).unwrap(), "two");
+        for _ in 0..5 {
+            write_export_in(&dir, "Clip.MOV", "more").unwrap();
+        }
+        let folders = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.path().is_dir()).count();
+        assert_eq!(folders, EXPORTS_KEEP);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

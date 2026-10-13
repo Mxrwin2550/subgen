@@ -97,8 +97,8 @@
           <rect x="2.5" y="5" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.4" />
           <path d="M16.5 10.5 21.5 7.5v9l-5-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
         </svg>
-        <p class="title">{video.loading ? 'Opening video…' : 'Drop a video here'}</p>
-        <p class="hint">MP4, MOV, M4V or WEBM · up to 5 minutes</p>
+        <p class="title">{video.loading ? video.status : 'Drop a video here'}</p>
+        <p class="hint">MP4, MOV, MKV, AVI, WMV and more · up to 5 minutes</p>
       </div>
     {/if}
   </div>

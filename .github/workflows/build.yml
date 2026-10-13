@@ -77,6 +77,10 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-models.ps1
 
+      - name: Fetch FFmpeg
+        shell: pwsh
+        run: ./scripts/fetch-ffmpeg.ps1
+
       # src-tauri/.cargo/config.toml holds Windows (MSVC, x86-64) compiler flags;
       # Cargo's [env] never overrides variables set here, so macOS sets its own.
       - name: macOS compiler flags

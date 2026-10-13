@@ -25,6 +25,8 @@ dist-ssr
 
 # Whisper models (fetched by scripts/fetch-models.ps1)
 src-tauri/models/*.bin
+# FFmpeg (fetched by scripts/fetch-ffmpeg.ps1)
+src-tauri/binaries/
 
 # Local test clips
 test-media/

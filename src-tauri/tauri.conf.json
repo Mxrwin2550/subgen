@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "SubGen",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "com.subgen.app",
   "build": {
     "frontendDist": "../dist",
@@ -39,6 +39,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "externalBin": ["binaries/ffmpeg"],
     "resources": {
       "models/ggml-small-q5_1.bin": "models/ggml-small-q5_1.bin",
       "models/ggml-thonburian-large-v3-q5_0.bin": "models/ggml-thonburian-large-v3-q5_0.bin"

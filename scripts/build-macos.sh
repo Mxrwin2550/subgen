@@ -26,6 +26,7 @@ fi
 if [[ ! -f src-tauri/models/ggml-small-q5_1.bin || ! -f src-tauri/models/ggml-thonburian-large-v3-q5_0.bin ]]; then
   pwsh -NoProfile -File scripts/fetch-models.ps1
 fi
+pwsh -NoProfile -File scripts/fetch-ffmpeg.ps1
 
 npm ci
 npx tauri build --bundles app,dmg

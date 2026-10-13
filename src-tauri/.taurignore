@@ -1,3 +1,4 @@
 # Large model downloads must not trigger `tauri dev` rebuilds/restarts.
 models/
 tests/fixtures/
+binaries/
