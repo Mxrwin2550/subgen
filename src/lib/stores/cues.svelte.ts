@@ -58,6 +58,7 @@ class CueStore {
     this.future = []
     this.selectedId = null
     this.editingId = null
+    this.merging = null
   }
 
   clear() {
@@ -83,6 +84,7 @@ class CueStore {
     })
     this.selectedId = null
     this.editingId = null
+    this.merging = null
   }
 
   indexOf(id: number) {
@@ -128,6 +130,7 @@ class CueStore {
   private dropStaleSelection() {
     if (this.selectedId !== null && !this.get(this.selectedId)) this.selectedId = null
     if (this.editingId !== null && !this.get(this.editingId)) this.editingId = null
+    if (this.merging) this.merging = this.merging.filter((id) => this.get(id))
   }
 
   setText(id: number, text: string) {
@@ -157,12 +160,79 @@ class CueStore {
   mergeNext(id: number) {
     const i = this.indexOf(id)
     if (i < 0 || i >= this.list.length - 1) return
+    this.mergeLines([id, this.list[i + 1].id])
+  }
+
+  /**
+   * Merges a run of adjacent lines into the first of them, as one undoable step.
+   * The words keep their spoken times (see wordsInCue in segment.ts). Returns the
+   * merged line's id, or null if the lines aren't two or more adjacent ones.
+   */
+  mergeLines(ids: number[]): number | null {
+    const idx = [...new Set(ids.map((id) => this.indexOf(id)))].filter((i) => i >= 0).sort((a, b) => a - b)
+    if (idx.length < 2 || idx.at(-1)! - idx[0] !== idx.length - 1) return null
+    const from = idx[0]
+    const firstId = this.list[from].id
     this.commit((list) => {
-      const [a, b] = [list[i], list[i + 1]]
-      const words = a.words && b.words ? [...a.words, ...b.words] : undefined
-      list[i] = { ...a, end: Math.max(a.end, b.end), text: joinTexts(a.text, b.text), words }
-      list.splice(i + 1, 1)
+      const run = list.slice(from, from + idx.length)
+      const words = run.flatMap((c) => c.words ?? [])
+      list.splice(from, run.length, {
+        ...run[0],
+        end: Math.max(...run.map((c) => c.end)),
+        text: run.slice(1).reduce((text, c) => joinTexts(text, c.text), run[0].text),
+        words: words.length ? words : undefined,
+      })
     })
+    if (this.selectedId !== null && !this.get(this.selectedId)) this.selectedId = firstId
+    return firstId
+  }
+
+  /** Lines picked with the Merge button (always adjacent), or null when not picking. */
+  merging = $state<number[] | null>(null)
+
+  /** Starts picking lines to merge, beginning with the selected line if there is one. */
+  startMerge() {
+    const sel = this.selectedId !== null && this.get(this.selectedId) ? this.selectedId : null
+    this.editingId = null
+    this.selectedId = null
+    this.merging = sel === null ? [] : [sel]
+  }
+
+  cancelMerge() {
+    this.merging = null
+  }
+
+  /**
+   * Adds or removes a line while picking, keeping the pick one run of adjacent lines:
+   * a line outside the run extends it (with the lines in between), the first or
+   * last line of the run is taken off, and a line inside it changes nothing.
+   */
+  pickForMerge(id: number) {
+    if (this.merging === null) return
+    const i = this.indexOf(id)
+    if (i < 0) return
+    const picked = this.merging.map((p) => this.indexOf(p)).filter((k) => k >= 0)
+    if (!picked.length) {
+      this.merging = [id]
+      return
+    }
+    let lo = Math.min(...picked)
+    let hi = Math.max(...picked)
+    if (i < lo) lo = i
+    else if (i > hi) hi = i
+    else if (i === lo) lo++
+    else if (i === hi) hi--
+    else return
+    this.merging = lo > hi ? [] : this.list.slice(lo, hi + 1).map((c) => c.id)
+  }
+
+  /** Merges the picked lines (two or more) and leaves picking. Returns the merged id. */
+  finishMerge(): number | null {
+    const ids = this.merging ?? []
+    this.merging = null
+    const merged = this.mergeLines(ids)
+    if (merged !== null) this.selectedId = merged
+    return merged
   }
 
   /**

@@ -73,6 +73,14 @@
     })
   }
 
+  /** Merge button: start picking lines, or leave picking without merging. */
+  function toggleMerge() {
+    if (cues.merging) cues.cancelMerge()
+    else cues.startMerge()
+  }
+
+  const pickedCount = $derived(cues.merging?.length ?? 0)
+
   function seek(time: number) {
     player.seekToLine(time)
     resumeFollow()
@@ -116,6 +124,19 @@
         <path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
       </svg>
     </button>
+    <button
+      class="icon merge"
+      class:on={cues.merging !== null}
+      disabled={cues.list.length < 2 || transcription.running}
+      title="Merge lines: pick the lines next to each other, then press Merge"
+      aria-label="Merge lines"
+      aria-pressed={cues.merging !== null}
+      onclick={toggleMerge}
+    >
+      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2.5 8h11M8 1.8v4M5.8 3.9 8 6.1l2.2-2.2M8 14.2v-4M5.8 12.1 8 9.9l2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
     {#if cues.list.length}
       <div class="history">
         <button class="icon" disabled={!cues.canUndo} title="Undo ({shortcut('Z')})" aria-label="Undo" onclick={() => cues.undo()}>
@@ -134,6 +155,24 @@
       <span class="badge">{LANG_NAMES[transcription.detectedLang] ?? transcription.detectedLang}</span>
     {/if}
   </header>
+
+  {#if cues.merging}
+    <div class="merge-bar" role="status">
+      <span class="what">
+        {#if pickedCount === 0}
+          Click the lines to merge
+        {:else if pickedCount === 1}
+          1 line picked · click the next or previous line
+        {:else}
+          <b>{pickedCount} lines</b> picked
+        {/if}
+      </span>
+      <button class="btn small" onclick={() => cues.cancelMerge()}>Cancel</button>
+      <button class="btn small primary" disabled={pickedCount < 2} onclick={() => cues.finishMerge()}>
+        Merge{pickedCount >= 2 ? ` ${pickedCount} lines` : ''}
+      </button>
+    </div>
+  {/if}
 
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (listeners only detect manual scrolling) -->
   <div
@@ -263,6 +302,51 @@
   .icon.add:hover:not(:disabled) {
     background: var(--accent-soft);
     color: var(--accent-text);
+  }
+
+  .icon.merge {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+
+  .icon.merge:hover:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .icon.merge.on {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .merge-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px 7px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--accent-soft);
+    font-size: 12px;
+    animation: drop 0.15s var(--ease);
+  }
+
+  .merge-bar .what {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-2);
+  }
+
+  .merge-bar b {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
   }
 
   .badge {

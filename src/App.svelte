@@ -52,6 +52,14 @@
     }
     if (typing || e.ctrlKey || e.altKey || e.metaKey) return
 
+    // Picking lines to merge: Esc leaves, Enter merges the picked lines.
+    if (cues.merging && (e.key === 'Escape' || e.key === 'Enter')) {
+      e.preventDefault()
+      if (e.key === 'Escape') cues.cancelMerge()
+      else cues.finishMerge()
+      return
+    }
+
     if (e.key === ' ') {
       if (!video.current) return
       e.preventDefault()

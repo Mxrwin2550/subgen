@@ -14,6 +14,11 @@
 
   const selected = $derived(cues.selectedId === cue.id)
   const editing = $derived(cues.editingId === cue.id)
+  // Picked for merging: the run is drawn as one orange block (rounded at its ends).
+  const pick = $derived(cues.merging?.indexOf(cue.id) ?? -1)
+  const picked = $derived(pick >= 0)
+  const pickFirst = $derived(pick === 0)
+  const pickLast = $derived(picked && pick === cues.merging!.length - 1)
 
   let draft = $state('')
   let textarea = $state<HTMLTextAreaElement>()
@@ -25,6 +30,7 @@
   }
 
   function startEdit() {
+    if (cues.merging) return // the row click picks it instead
     cues.selectedId = cue.id
     cues.editingId = cue.id
   }
@@ -65,6 +71,10 @@
   }
 
   function onRowClick(e: MouseEvent) {
+    if (cues.merging) {
+      cues.pickForMerge(cue.id)
+      return
+    }
     if ((e.target as HTMLElement).closest('.text, textarea')) return
     select()
   }
@@ -76,12 +86,16 @@
   class="row"
   class:active
   class:selected
+  class:picked
+  class:pick-first={pickFirst}
+  class:pick-last={pickLast}
+  class:merging={cues.merging !== null}
   data-index={index}
   data-id={cue.id}
   aria-current={active ? 'true' : undefined}
   onclick={onRowClick}
 >
-  <button class="time" title="Jump to {stamp(cue.start)}" onclick={() => onseek(cue.start)}>
+  <button class="time" title="Jump to {stamp(cue.start)}" onclick={() => !cues.merging && onseek(cue.start)}>
     {stamp(cue.start)}
   </button>
 
@@ -133,6 +147,48 @@
 
   .row.selected {
     box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  /* Merge mode: every line is a click target; picked lines form one orange block. */
+  .row.merging,
+  .row.merging .text,
+  .row.merging .time {
+    cursor: pointer;
+  }
+
+  .row.picked {
+    border-radius: 0;
+    background: rgba(249, 115, 22, 0.16);
+    box-shadow:
+      inset 2px 0 0 var(--accent),
+      inset -2px 0 0 var(--accent);
+  }
+
+  .row.picked.pick-first {
+    border-top-left-radius: var(--radius-sm);
+    border-top-right-radius: var(--radius-sm);
+    box-shadow:
+      inset 2px 0 0 var(--accent),
+      inset -2px 0 0 var(--accent),
+      inset 0 2px 0 var(--accent);
+  }
+
+  .row.picked.pick-last {
+    border-bottom-left-radius: var(--radius-sm);
+    border-bottom-right-radius: var(--radius-sm);
+    box-shadow:
+      inset 2px 0 0 var(--accent),
+      inset -2px 0 0 var(--accent),
+      inset 0 -2px 0 var(--accent);
+  }
+
+  .row.picked.pick-first.pick-last {
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+
+  .row.picked .time {
+    color: var(--accent-text);
   }
 
   .time {

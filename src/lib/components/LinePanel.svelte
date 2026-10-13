@@ -117,7 +117,9 @@
       <button class="btn small" disabled={!next} onclick={() => cues.mergeNext(cue.id)}>Merge with next</button>
     </div>
   {:else}
-    <p class="blank">Click a line to adjust its timing</p>
+    <p class="blank">
+      {cues.merging ? 'Picking lines to merge — press Merge above when done' : 'Click a line to adjust its timing'}
+    </p>
   {/if}
 </section>
 
