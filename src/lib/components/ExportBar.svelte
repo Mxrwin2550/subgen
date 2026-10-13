@@ -13,15 +13,6 @@
     exporter.error = null
   }
 
-  // After confirming, keep the export file in step with edits (debounced),
-  // so a drag or a later save always carries the latest text.
-  $effect(() => {
-    cues.version
-    if (!exporter.confirmed) return
-    const t = setTimeout(() => exporter.sync().catch((e) => (exporter.error = String(e))), 400)
-    return () => clearTimeout(t)
-  })
-
   // Native drag starts once the pointer moves a few pixels with the button held.
   let pressAt: { x: number; y: number } | null = null
   function onChipPointerDown(e: PointerEvent) {
@@ -76,7 +67,7 @@
     class="btn"
     class:done={exporter.confirmed}
     disabled={!exporter.hasContent || exporter.busy || transcription.running}
-    title={exporter.confirmed ? 'Edits after confirming are included automatically' : 'Finish reviewing and prepare the .srt'}
+    title={exporter.confirmed ? 'Ready to save — any change will need a new Confirm' : 'Finish reviewing and prepare the .srt'}
     onclick={() => exporter.confirm()}
   >
     <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
@@ -114,9 +105,6 @@
         fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
     </svg>
     <span class="name">{exporter.fileName}</span>
-    {#if exporter.editedSinceConfirm}
-      <span class="dot" title="Includes your latest edits"></span>
-    {/if}
   </div>
 </footer>
 
@@ -202,10 +190,4 @@
     white-space: nowrap;
   }
 
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-  }
 </style>

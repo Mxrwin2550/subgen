@@ -27,9 +27,11 @@ class ExportStore {
   /** Short success note, e.g. where the file was saved. */
   note = $state<string | null>(null)
 
-  confirmed = $derived(this.confirmedVersion !== null)
-  /** Edited after confirming; the export file follows along automatically. */
-  editedSinceConfirm = $derived(this.confirmedVersion !== null && cues.version !== this.confirmedVersion)
+  /**
+   * Confirmed, and nothing changed since: any edit (text, timing, Modify tools,
+   * words per line, undo/redo) cancels it, and Save / drag wait for a new Confirm.
+   */
+  confirmed = $derived(this.confirmedVersion !== null && cues.version === this.confirmedVersion)
   fileName = $derived(video.current ? srtName(video.current.name) : 'subtitles.srt')
   hasContent = $derived(cues.list.some((c) => c.text.trim()))
 
@@ -57,7 +59,7 @@ class ExportStore {
   }
 
   async confirm() {
-    if (!this.hasContent) return
+    if (!this.hasContent || this.confirmed) return
     await this.run(async () => {
       await this.sync()
       this.confirmedVersion = cues.version
