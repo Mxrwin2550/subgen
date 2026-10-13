@@ -1,6 +1,6 @@
 [package]
 name = "subgen"
-version = "0.1.2"
+version = "0.2.0"
 description = "Offline Thai/English video to SRT editor"
 authors = ["SubGen"]
 license = ""
