@@ -21,7 +21,8 @@
     const picked = await open({
       multiple: false,
       directory: false,
-      filters: [{ name: 'Video', extensions: VIDEO_EXTENSIONS }],
+      // Both cases: iPhones name files IMG_1234.MOV.
+      filters: [{ name: 'Video', extensions: [...VIDEO_EXTENSIONS, ...VIDEO_EXTENSIONS.map((e) => e.toUpperCase())] }],
     })
     if (typeof picked === 'string') await video.open(picked)
   }

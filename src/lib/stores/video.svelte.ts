@@ -48,31 +48,34 @@ function writeRecents(list: string[]) {
   }
 }
 
+/** How long a video may take to show its first frame before the preview is used. */
+const FIRST_FRAME_TIMEOUT_MS = 8000
+
 /**
- * Loads only the metadata of a video to learn its duration, without showing it.
- * Rejects when the WebView can't show the picture (unknown container or codec,
- * e.g. MKV/AVI, or HEVC on Windows where only the audio would play).
+ * Loads a video off-screen until its first frame is decoded, to learn its
+ * duration and that the WebView can really show it. Rejects for an unknown
+ * container or codec (e.g. MKV/AVI, ProRes, or HEVC where unsupported), including
+ * files whose size can be read but whose picture can't (no first frame in time).
  */
 function probeDuration(src: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = document.createElement('video')
-    probe.preload = 'metadata'
+    probe.preload = 'auto'
     probe.muted = true
-    const done = () => {
-      probe.removeAttribute('src')
-      probe.load()
-    }
-    probe.onloadedmetadata = () => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (ok: boolean) => {
+      clearTimeout(timer)
       const d = probe.duration
       const hasPicture = probe.videoWidth > 0
-      done()
-      if (hasPicture) resolve(d)
+      probe.onloadeddata = probe.onerror = null
+      probe.removeAttribute('src')
+      probe.load()
+      if (ok && hasPicture && Number.isFinite(d)) resolve(d)
       else reject(new Error('unplayable'))
     }
-    probe.onerror = () => {
-      done()
-      reject(new Error('unplayable'))
-    }
+    probe.onloadeddata = () => finish(true)
+    probe.onerror = () => finish(false)
+    timer = setTimeout(() => finish(false), FIRST_FRAME_TIMEOUT_MS)
     probe.src = src
   })
 }
