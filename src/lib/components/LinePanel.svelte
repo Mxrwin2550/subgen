@@ -64,7 +64,7 @@
   }
 </script>
 
-<section class="line-panel panel" aria-label="Selected line">
+<section class="line-panel panel" class:filled={!!cue} aria-label="Selected line">
   {#if cue}
     <header>
       <span class="when">{stamp(cue.start)}</span>
@@ -224,5 +224,80 @@
     background: var(--accent);
     border-color: transparent;
     color: var(--on-accent);
+  }
+  /* With a line selected the panel turns orange (white text, white buttons with
+     orange text), so it stands apart from the white transcript above it. */
+  .line-panel.filled {
+    --on-orange-soft: rgba(255, 255, 255, 0.85);
+    --deep-orange: #c2410c;
+    --accent-text: #ffffff;
+    --text-2: var(--on-orange-soft);
+    --border: rgba(255, 255, 255, 0.4);
+    border-color: transparent;
+    background: var(--accent-gradient);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgba(234, 88, 12, 0.3), 0 6px 18px rgba(249, 115, 22, 0.28);
+  }
+
+  .line-panel.filled .when {
+    font-weight: 600;
+  }
+
+  .line-panel.filled .warn {
+    color: #fef3c7;
+    font-weight: 500;
+  }
+
+  .line-panel.filled .cut:hover,
+  .line-panel.filled .cut:focus-visible {
+    background: linear-gradient(#ffffff, #ffffff) center / 2px 100% no-repeat, rgba(255, 255, 255, 0.22);
+  }
+
+  .line-panel.filled :global(.btn) {
+    border-color: transparent;
+    background: #ffffff;
+    color: var(--deep-orange);
+    font-weight: 500;
+  }
+
+  .line-panel.filled :global(.btn:hover:not(:disabled)) {
+    background: #fff7ed;
+  }
+
+  .line-panel.filled .btn.on,
+  .line-panel.filled .btn.on:hover {
+    background: #9a3412;
+    color: #ffffff;
+  }
+
+  .line-panel.filled :global(input) {
+    border-color: transparent;
+    background: #ffffff;
+    color: #1d1d1f;
+  }
+
+  .line-panel.filled :global(input:focus) {
+    outline: 2px solid #ffffff;
+    outline-offset: 1px;
+  }
+
+  .line-panel.filled :global(input.invalid) {
+    outline: 2px solid #7f1d1d;
+  }
+
+  .line-panel.filled :global(.nudge) {
+    border-color: rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+
+  .line-panel.filled :global(.nudge:hover) {
+    background: rgba(255, 255, 255, 0.3);
+    color: #ffffff;
+  }
+
+  .line-panel.filled :global(.error) {
+    color: #ffffff;
+    font-weight: 600;
   }
 </style>
