@@ -44,6 +44,13 @@
     if (looping) player.loop = { start: cue.start, end }
   }
 
+  /** Shortcut for Modify → Merge lines with just this line and the next. */
+  function mergeNext() {
+    if (!cue || !next) return
+    if (looping) player.stopLoop()
+    cues.mergeNext(cue.id)
+  }
+
   function togglePlay() {
     if (!cue) return
     if (looping) player.stopLoop()
@@ -67,6 +74,7 @@
     <div class="controls">
       <TimeField label="Start" value={cue.start} validate={validateStart} onchange={setStart} onnudge={(d) => setStart(cue.start + d)} />
       <TimeField label="End" value={cue.end} validate={validateEnd} onchange={setEnd} onnudge={(d) => setEnd(cue.end + d)} />
+      <div class="buttons">
       <button class="btn small primary play" class:on={looping} onclick={togglePlay}>
         {#if looping}
           <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" /></svg>
@@ -76,6 +84,18 @@
           Play this line
         {/if}
       </button>
+      <button
+        class="btn small merge"
+        disabled={!next}
+        title={next ? 'Join this line with the one after it' : 'This is the last line'}
+        onclick={mergeNext}
+      >
+        <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2.5 8h11M8 1.8v4M5.8 3.9 8 6.1l2.2-2.2M8 14.2v-4M5.8 12.1 8 9.9l2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        Merge with next
+      </button>
+      </div>
       {#if warnings.length}
         <p class="warn">{warnings.join(' · ')}</p>
       {/if}
@@ -89,7 +109,7 @@
 
 <style>
   /* Rows with matching edges: the line (its length on the right), Start on the
-     left and End on the right, any warning, then Play across the full width. */
+     left and End on the right, any warning, then Play and Merge with next. */
   .line-panel {
     display: grid;
     align-content: center;
@@ -137,9 +157,16 @@
     gap: 10px 16px;
   }
 
-  .play {
+  /* Play and Merge with next share the bottom row, equal widths. */
+  .buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     grid-column: 1 / -1;
     order: 1;
+    gap: 8px;
+  }
+
+  .buttons .btn {
     justify-content: center;
     height: 30px;
   }
