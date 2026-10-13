@@ -51,6 +51,8 @@ export interface Word {
   text: string
   start: number
   end: number
+  /** When each non-space character of `text` is spoken (from whisper's token times). */
+  chars?: number[]
 }
 
 export const LIMITS = {
@@ -87,6 +89,32 @@ export const tokenStart = (t: Token) => t.dtw ?? t.start
 
 type Unit = Word
 
+/** Appends `u` to `prev` (text, end and per-character times). */
+function append(prev: Unit, u: Pick<Unit, 'text' | 'end' | 'chars'>) {
+  prev.text += u.text
+  prev.end = Math.max(prev.end, u.end)
+  if (prev.chars && u.chars) prev.chars = [...prev.chars, ...u.chars]
+  else delete prev.chars
+}
+
+/**
+ * Times for each non-space character of a token: its letters are spread evenly
+ * from the token's start to the next token's, and a Thai mark (tone, vowel above
+ * or below) shares the time of the letter it sits on.
+ */
+function charTimes(text: string, from: number, to: number): number[] {
+  const chars = [...text.replace(/\s+/g, '')]
+  const letters = chars.filter((c) => !THAI_COMBINING.test(c)).length || 1
+  const step = Math.max(0, to - from) / letters
+  const times: number[] = []
+  let k = 0
+  for (const c of chars) {
+    if (THAI_COMBINING.test(c) && times.length) times.push(times.at(-1)!)
+    else times.push(from + step * k++)
+  }
+  return times
+}
+
 /**
  * Groups tokens into units that must stay together: English words, and Thai
  * words as found by ICU's dictionary-based word segmenter.
@@ -96,12 +124,14 @@ export function toUnits(tokens: Token[]): Unit[] {
   // A whitespace-only token (whisper often emits " " on its own) is not a word; it
   // becomes the leading space of the next token, so "เดี๋ยว", " ", "ๆ" reads as "เดี๋ยว ๆ".
   let space = ''
-  for (const tok of tokens) {
-    if (!tok.text) continue
+  const spoken = tokens.filter((t) => t.text)
+  spoken.forEach((tok, i) => {
     if (/^\s+$/.test(tok.text)) {
       space += tok.text
-      continue
+      return
     }
+    const next = spoken.slice(i + 1).find((t) => !/^\s+$/.test(t.text))
+    const chars = charTimes(tok.text, tokenStart(tok), next ? tokenStart(next) : tok.end)
     const text = space + tok.text
     space = ''
     const prev = units.at(-1)
@@ -111,13 +141,9 @@ export function toUnits(tokens: Token[]): Unit[] {
       !startsWord &&
       // Latin word pieces and punctuation, Thai marks, and text after a leading vowel.
       (!isThai(text) || THAI_COMBINING.test(text) || THAI_LEADING_VOWEL.test(prev.text))
-    if (attach) {
-      prev.text += text
-      prev.end = Math.max(prev.end, tok.end)
-    } else {
-      units.push({ text, start: tokenStart(tok), end: tok.end })
-    }
-  }
+    if (attach) append(prev, { text, end: tok.end, chars })
+    else units.push({ text, start: tokenStart(tok), end: tok.end, chars })
+  })
   return mergeUnsafeThaiBreaks(mergeInsideThaiWords(units))
 }
 
@@ -139,12 +165,8 @@ function mergeUnsafeThaiBreaks(units: Unit[]): Unit[] {
             THAI_COMBINING.test(u.text) ||
             THAI_LEADING_VOWEL.test(prev.text) ||
             (THAI_OPEN_SYLLABLE.test(prev.text) && THAI_SEMIVOWEL_FINAL.test(u.text)))))
-    if (glue) {
-      prev.text += u.text
-      prev.end = Math.max(prev.end, u.end)
-    } else {
-      out.push({ ...u })
-    }
+    if (glue) append(prev, u)
+    else out.push({ ...u })
   }
   return out
 }
@@ -163,12 +185,8 @@ function mergeInsideThaiWords(units: Unit[]): Unit[] {
   let offset = 0
   for (const u of units) {
     const prev = out.at(-1)
-    if (prev && !boundaries.has(offset)) {
-      prev.text += u.text
-      prev.end = Math.max(prev.end, u.end)
-    } else {
-      out.push({ ...u })
-    }
+    if (prev && !boundaries.has(offset)) append(prev, u)
+    else out.push({ ...u })
     offset += u.text.length
   }
   return out
@@ -270,11 +288,123 @@ function timedWords(cue: Cue): Word[] | null {
 }
 
 /**
+ * The original transcription's characters (no spaces) and when each is spoken.
+ * Words saved before per-character times existed get evenly spread times.
+ */
+function spokenChars(words: Word[]): { chars: string[]; times: number[] } {
+  const chars: string[] = []
+  const times: number[] = []
+  words.forEach((w, i) => {
+    const own = [...squash(w.text)]
+    const t = w.chars?.length === own.length ? w.chars : charTimes(w.text, w.start, words[i + 1]?.start ?? w.end)
+    chars.push(...own)
+    times.push(...t)
+  })
+  return { chars, times }
+}
+
+/**
+ * Lines the edited characters `b` up with the original ones `a` (longest common
+ * subsequence): for each character of `b`, the index of the same character in `a`,
+ * or -1 if it was typed in. A lone matching letter inside retyped text is a
+ * coincidence, not the same sound, so only runs of two or more count.
+ */
+function matchChars(a: string[], b: string[]): number[] {
+  const n = a.length
+  const m = b.length
+  const match = new Array<number>(m).fill(-1)
+  if (!n || !m || n * m > 4_000_000) return match
+  const w = m + 1
+  const lcs = new Uint16Array((n + 1) * w)
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i * w + j] = a[i] === b[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1])
+    }
+  }
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[i] === b[j]) match[j++] = i++
+    else if (lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) i++
+    else j++
+  }
+  if (n === 1 || m === 1) return match
+  return match.map((i, j) => (i >= 0 && (match[j - 1] === i - 1 || match[j + 1] === i + 1) ? i : -1))
+}
+
+/**
+ * The cue's words, each with the time it is spoken, inside the cue's start and end
+ * (so moved times stick). Unedited words keep whisper's times, down to the
+ * character; after an edit, every character that is still there keeps its time
+ * and only typed-in text is placed between its neighbours, by letters (Thai marks
+ * take no time). Lines without any word times are shared out by letters.
+ */
+function wordsInCue(cue: Cue): Word[] {
+  const exact = timedWords(cue)
+  const words: Word[] = exact ?? textUnits(flatten(cue.text))
+  if (!words.length) return []
+  const typed = words.flatMap((w) => [...squash(w.text)])
+
+  // Known times: matched characters, never earlier than the one before.
+  const known: (number | null)[] = new Array(typed.length).fill(null)
+  const original = cue.words?.length ? spokenChars(cue.words) : null
+  const match = !original ? [] : exact ? typed.map((_, j) => j) : matchChars(original.chars, typed)
+  let last = cue.start
+  const clamp = (t: number) => Math.min(Math.max(t, last), cue.end)
+  match.forEach((i, j) => {
+    if (i < 0) return
+    last = clamp(original!.times[i])
+    known[j] = last
+  })
+
+  // Fill in the rest between the nearest known times, by letters.
+  const pos: number[] = []
+  let total = 0
+  for (const c of typed) {
+    pos.push(total)
+    if (!THAI_COMBINING.test(c)) total++
+  }
+  const times = known.slice() as number[]
+  for (let j = 0; j < typed.length; ) {
+    if (known[j] !== null) {
+      j++
+      continue
+    }
+    let k = j
+    while (k < typed.length && known[k] === null) k++
+    let [p0, t0] = j > 0 ? [pos[j - 1] + 1, times[j - 1]] : [0, cue.start]
+    const [p1, t1] = k < typed.length ? [pos[k], known[k]!] : [total, cue.end]
+    if (original) {
+      // Text typed in place of original characters is said when those were: start
+      // where the replaced characters started, not just after the letter before.
+      const iL = j > 0 ? match[j - 1] : -1
+      const iR = k < typed.length ? match[k] : original.chars.length
+      if (iR - iL > 1) {
+        p0 = pos[j]
+        t0 = Math.min(Math.max(original.times[iL + 1], t0), t1)
+      }
+    }
+    for (let x = j; x < k; x++) times[x] = t0 + ((t1 - t0) * (pos[x] - p0)) / Math.max(1, p1 - p0)
+    j = k
+  }
+
+  let at = 0
+  const out = words.map((w) => {
+    const n = [...squash(w.text)].length
+    const chars = times.slice(at, at + n)
+    at += n
+    return { text: w.text, start: chars[0] ?? cue.start, end: cue.end, chars }
+  })
+  out[0].start = cue.start
+  out.forEach((w, i) => (w.end = out[i + 1]?.start ?? cue.end))
+  return out
+}
+
+/**
  * The places a cue can be split: its words (Thai via ICU word boundaries, others at
- * spaces), never inside a word. Splitting before `words[k]` for k ≥ 1 is allowed.
+ * spaces), never inside a word, each with the time it is spoken. Splitting before
+ * `words[k]` for k ≥ 1 is allowed.
  */
 export function splitWords(cue: Cue): Word[] {
-  return timedWords(cue) ?? textUnits(flatten(cue.text))
+  return wordsInCue(cue)
 }
 
 /** Shortest piece a split creates. */
@@ -282,26 +412,20 @@ const MIN_PIECE = 0.1
 
 /**
  * Splits a cue before each word index in `at` (see splitWords). Each piece starts
- * when its first word is spoken; if the text was edited (no word times), the time
- * is shared out by text length. The first piece keeps the cue's id.
+ * when its first word is spoken (see wordsInCue). The first piece keeps the cue's id.
  */
 export function splitCue(cue: Cue, at: number[]): Cue[] {
-  const timed = timedWords(cue)
-  const words = timed ?? textUnits(flatten(cue.text))
+  const words = wordsInCue(cue)
   const cuts = [...new Set(at)].filter((k) => k > 0 && k < words.length).sort((a, b) => a - b)
   if (!cuts.length) return [cue]
 
-  // Shared out by letters (spaces take no time to say).
-  const letters = (ws: Word[]) => displayLength(squash(ws.map((w) => w.text).join('')))
-  const total = letters(words) || 1
   const span = cue.end - cue.start
   const bounds = [cue.start]
   cuts.forEach((k, i) => {
-    const t = timed ? words[k].start : cue.start + (span * letters(words.slice(0, k))) / total
     // Keep every piece at least MIN_PIECE long and inside the cue.
     const lo = bounds[i] + MIN_PIECE
     const hi = cue.end - MIN_PIECE * (cuts.length - i)
-    bounds.push(lo <= hi ? Math.min(Math.max(t, lo), hi) : cue.start + (span * (i + 1)) / (cuts.length + 1))
+    bounds.push(lo <= hi ? Math.min(Math.max(words[k].start, lo), hi) : cue.start + (span * (i + 1)) / (cuts.length + 1))
   })
   bounds.push(cue.end)
 
@@ -314,7 +438,7 @@ export function splitCue(cue: Cue, at: number[]): Cue[] {
       end: round3(bounds[i + 1]),
       text: wrap(part, lineCharsFor(joinText(part))),
       seg: cue.seg,
-      ...(timed ? { words: part.map((w) => ({ ...w })) } : {}),
+      words: part.map((w) => ({ ...w })),
     }
   })
 }
@@ -359,30 +483,6 @@ function layoutSentence(units: Word[], start: number, end: number, seg: number |
 }
 
 /**
- * The cue's words with a time each, kept inside the cue (so a moved start or end
- * sticks). Edited text has no word times, so its time is shared out by letters.
- */
-function wordsWithTimes(cue: Cue): Word[] {
-  const timed = timedWords(cue)
-  if (timed) {
-    return timed.map((w, i) => ({
-      text: w.text,
-      start: i === 0 ? cue.start : Math.min(Math.max(w.start, cue.start), cue.end),
-      end: i === timed.length - 1 ? cue.end : Math.min(Math.max(w.end, cue.start), cue.end),
-    }))
-  }
-  const words = textUnits(flatten(cue.text))
-  const letters = (w: Word) => displayLength(squash(w.text))
-  const total = words.reduce((n, w) => n + letters(w), 0) || 1
-  let at = cue.start
-  return words.map((w) => {
-    const start = at
-    at += ((cue.end - cue.start) * letters(w)) / total
-    return { text: w.text, start, end: at }
-  })
-}
-
-/**
  * Re-groups the current (possibly edited) cues for a new words-per-subtitle
  * setting. Corrected text, deleted and added lines, splits, merges and moved
  * times all carry over; words are only regrouped within the same spoken sentence.
@@ -394,7 +494,7 @@ export function relayout(cues: Cue[], options: BuildOptions = {}): Cue[] {
     if (!run.length) return
     const words: Word[] = []
     for (const cue of run) {
-      const own = wordsWithTimes(cue)
+      const own = wordsInCue(cue)
       const prev = words.at(-1)
       // An edited line lost its leading space: joined back to the line before, it
       // needs one, except Thai to Thai. (Unedited words still carry their own.)

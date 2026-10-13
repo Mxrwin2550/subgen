@@ -258,3 +258,67 @@ describe('punctuation when splitting and regrouping', () => {
     expect(cues.list.map((c) => c.text.replace(/\n/g, ' ')).join(' ')).toBe('คนส่วนใหญ่คิดว่า [แก้แล้ว] (see this)')
   })
 })
+
+describe('timing after the text was edited', () => {
+  const english = () =>
+    wordSegment([[' We', 1], [' make', 1.4], [' subtitles', 1.9], [' every', 2.8], [' day.', 3.3]], 4)
+  const starts = () => Object.fromEntries(splitWords(cues.list[0]).map((w) => [w.text.trim(), +w.start.toFixed(3)]))
+
+  beforeEach(() => {
+    cues.setWordsPerCue(null)
+    cues.load([english()])
+  })
+
+  it('keeps the real time of every word that was not changed', () => {
+    cues.setText(cues.list[0].id, 'We create subtitles every day.')
+    expect(starts()).toMatchObject({ We: 1, subtitles: 1.9, every: 2.8, 'day.': 3.3 })
+    // The retyped word sits between its neighbours.
+    expect(starts().create).toBeGreaterThan(1)
+    expect(starts().create).toBeLessThan(1.9)
+  })
+
+  it('places a typed-in word between the words around it', () => {
+    cues.setText(cues.list[0].id, 'We make great subtitles every day.')
+    const s = starts()
+    expect(s).toMatchObject({ make: 1.4, subtitles: 1.9, every: 2.8 })
+    expect(s.great).toBeGreaterThan(1.4)
+    expect(s.great).toBeLessThan(1.9)
+  })
+
+  it('keeps a word on time when only a letter in it was corrected', () => {
+    cues.setText(cues.list[0].id, 'We make subtittles evry day.')
+    expect(starts()).toMatchObject({ subtittles: 1.9, evry: 2.8, 'day.': 3.3 })
+  })
+
+  it('keeps the time of a Thai word after a typo inside it is fixed', () => {
+    cues.load([wordSegment([['ผิว', 1], ['หมอง', 1.2], ['เพราะ', 1.42], ['ว่า', 1.56], ['ทา', 1.66]], 2)])
+    cues.setText(cues.list[0].id, 'ผิวหม่องเพราะว่าทา')
+    expect(starts()).toMatchObject({ ผิว: 1, หม่อง: 1.2, เพราะ: 1.42, ว่า: 1.56, ทา: 1.66 })
+  })
+
+  it('uses the time of each character, not just of the whole word', () => {
+    // "subtitles" was spoken as two tokens: " sub" at 1.9 s and "titles" at 2.3 s.
+    const seg: Segment = {
+      start: 1, end: 3, text: ' We sub titles',
+      tokens: [
+        { text: ' We', start: 1, end: 1.9 },
+        { text: ' sub', start: 1.9, end: 2.3 },
+        { text: 'titles', start: 2.3, end: 3 },
+      ],
+    }
+    cues.load([seg])
+    expect(splitWords(cues.list[0]).map((w) => w.text.trim())).toEqual(['We', 'subtitles'])
+    // Deleting "sub": the word now starts where "titles" was said.
+    cues.setText(cues.list[0].id, 'We titles')
+    expect(starts().titles).toBe(2.3)
+  })
+
+  it('splits an edited line at the real time of the chosen word', () => {
+    cues.setText(cues.list[0].id, 'We make great subtitles every day.')
+    cues.split(cues.list[0].id, [3])
+    expect(cues.list.map((c) => [c.text, c.start, c.end])).toEqual([
+      ['We make great', 1, 1.9],
+      ['subtitles every day.', 1.9, 4],
+    ])
+  })
+})
