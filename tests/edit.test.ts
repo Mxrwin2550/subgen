@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { flatten, joinTexts, rewrap, type Segment } from '../src/lib/segment'
+import { flatten, joinTexts, rewrap, splitWords, type Segment } from '../src/lib/segment'
 import { cues } from '../src/lib/stores/cues.svelte'
 
 describe('text helpers', () => {
@@ -105,5 +105,156 @@ describe('cue store editing with undo/redo', () => {
     cues.undo()
     cues.setText(cues.list[1].id, 'b')
     expect(cues.canRedo).toBe(false)
+  })
+})
+
+/** One segment with word-level tokens: [text, start] pairs, each word ending at the next start. */
+function wordSegment(words: [string, number][], end: number): Segment {
+  const tokens = words.map(([text, start], i) => ({ text, start, end: words[i + 1]?.[1] ?? end }))
+  return { start: words[0][1], end, text: words.map((w) => w[0]).join(''), tokens }
+}
+
+describe('splitting a line', () => {
+  const english = () =>
+    wordSegment([[' We', 1], [' make', 1.4], [' subtitles', 1.9], [' every', 2.8], [' day.', 3.3]], 4)
+
+  beforeEach(() => {
+    cues.setWordsPerCue(null)
+    cues.load([english()])
+  })
+
+  const rows = () => cues.list.map((c) => [c.text, c.start, c.end])
+
+  it('offers only whole words as split points', () => {
+    expect(splitWords(cues.list[0]).map((w) => w.text.trim())).toEqual(['We', 'make', 'subtitles', 'every', 'day.'])
+    // Thai: dictionary word boundaries, never inside a word or syllable.
+    cues.load([wordSegment([['สวัสดี', 0], ['ครับ', 0.6], ['วันนี้', 1], ['เรา', 1.5], ['จะ', 1.8], ['มา', 2], ['ทำ', 2.2], ['ซับ', 2.5]], 3)])
+    expect(splitWords(cues.list[0]).map((w) => w.text)).toEqual(['สวัสดี', 'ครับ', 'วันนี้', 'เรา', 'จะ', 'มา', 'ทำ', 'ซับ'])
+  })
+
+  it('splits where the user chose, each piece starting when its first word is spoken', () => {
+    const id = cues.list[0].id
+    expect(cues.split(id, [2])).toBe(id)
+    expect(rows()).toEqual([
+      ['We make', 1, 1.9],
+      ['subtitles every day.', 1.9, 4],
+    ])
+    cues.undo()
+    expect(rows()).toEqual([['We make subtitles every day.', 1, 4]])
+  })
+
+  it('splits into one word per line', () => {
+    const id = cues.list[0].id
+    cues.split(id, [1, 2, 3, 4])
+    expect(rows()).toEqual([
+      ['We', 1, 1.4],
+      ['make', 1.4, 1.9],
+      ['subtitles', 1.9, 2.8],
+      ['every', 2.8, 3.3],
+      ['day.', 3.3, 4],
+    ])
+    // A piece can be split again, and pieces merge back.
+    cues.mergeNext(cues.list[0].id)
+    cues.split(cues.list[0].id, [1])
+    expect(rows()[1]).toEqual(['make', 1.4, 1.9])
+  })
+
+  it('shares the time by text length after the text was edited', () => {
+    const id = cues.list[0].id
+    cues.setText(id, 'aaaa bbbb cccc')
+    cues.split(id, [1, 2])
+    expect(rows()).toEqual([
+      ['aaaa', 1, 2],
+      ['bbbb', 2, 3],
+      ['cccc', 3, 4],
+    ])
+  })
+
+  it('keeps every piece inside the line and at least 0.1 s long', () => {
+    // Word times bunched past the end of a line whose end was moved earlier.
+    const id = cues.list[0].id
+    cues.setTimes(id, 1, 1.5)
+    cues.split(id, [1, 2, 3, 4])
+    for (const [, start, end] of rows()) expect((end as number) - (start as number)).toBeGreaterThanOrEqual(0.099)
+    expect(rows().at(-1)![2]).toBe(1.5)
+  })
+
+  it('ignores split points at the edges', () => {
+    const id = cues.list[0].id
+    cues.split(id, [0, 5, 9])
+    expect(cues.list).toHaveLength(1)
+    expect(cues.canUndo).toBe(false)
+  })
+})
+
+describe('changing words per subtitle keeps edits', () => {
+  // Two spoken sentences, 6 and 4 words.
+  const sentences = () => [
+    wordSegment([[' One', 0], [' two', 0.5], [' three', 1], [' four', 1.5], [' five', 2], [' six.', 2.5]], 3),
+    wordSegment([[' Seven', 4], [' eight', 4.5], [' nine', 5], [' ten.', 5.5]], 6),
+  ]
+  const all = () => cues.list.map((c) => c.text.replace(/\n/g, ' ')).join(' | ')
+  const words = () => cues.list.map((c) => c.text.replace(/\n/g, ' ')).join(' ')
+
+  beforeEach(() => {
+    cues.setWordsPerCue(2)
+    cues.load(sentences())
+  })
+
+  it('keeps corrected text through 2 → 10 → 1 → 2 words', () => {
+    expect(all()).toBe('One two | three four | five six. | Seven eight | nine ten.')
+    cues.setText(cues.list[1].id, 'THREE FOUR')
+    for (const n of [10, 1, 2]) {
+      cues.setWordsPerCue(n)
+      expect(words()).toBe('One two THREE FOUR five six. Seven eight nine ten.')
+    }
+    cues.setWordsPerCue(10)
+    // Words are regrouped only within their own sentence.
+    expect(all()).toBe('One two THREE FOUR five six. | Seven eight nine ten.')
+  })
+
+  it('keeps deleted lines deleted and added lines added', () => {
+    cues.remove(cues.list[3].id) // "Seven eight"
+    const added = cues.insertLine(cues.list.at(-1)!.id, 10)
+    cues.setText(added, 'Thanks for watching')
+    cues.setWordsPerCue(1)
+    expect(words()).toBe('One two three four five six. nine ten. Thanks for watching')
+    cues.setWordsPerCue(10)
+    expect(all()).toBe('One two three four five six. | nine ten. | Thanks for watching')
+  })
+
+  it('keeps a moved start time and the word timing of untouched lines', () => {
+    cues.setTimes(cues.list[3].id, 3.6, 5) // "Seven eight" now starts earlier
+    cues.setWordsPerCue(1)
+    const seven = cues.list.find((c) => c.text === 'Seven')!
+    const nine = cues.list.find((c) => c.text === 'nine')!
+    expect(seven.start).toBe(3.6)
+    expect(nine.start).toBe(5)
+  })
+
+  it('keeps an edit in English apart from its neighbour when regrouping', () => {
+    cues.setText(cues.list[1].id, 'tree for') // typed without the leading space
+    cues.setWordsPerCue(10)
+    expect(all()).toBe('One two tree for five six. | Seven eight nine ten.')
+  })
+
+  it('changes nothing but the grouping when nothing was edited, and is one undo step', () => {
+    const before = all()
+    cues.setWordsPerCue(1)
+    cues.setWordsPerCue(2)
+    expect(all()).toBe(before)
+    cues.undo()
+    expect(cues.list).toHaveLength(10)
+  })
+})
+
+describe('punctuation when splitting and regrouping', () => {
+  it('keeps an opening bracket with its word and adds no stray spaces', () => {
+    cues.setWordsPerCue(5)
+    cues.load([wordSegment([['คน', 0], ['ส่วน', 0.3], ['ใหญ่', 0.6], ['คิด', 0.9], ['ว่า', 1.2]], 1.5)])
+    cues.setText(cues.list[0].id, 'คนส่วนใหญ่คิดว่า [แก้แล้ว] (see this)')
+    expect(splitWords(cues.list[0]).map((w) => w.text.trim())).toContain('[แก้')
+    for (const n of [1, 5, 10]) cues.setWordsPerCue(n)
+    expect(cues.list.map((c) => c.text.replace(/\n/g, ' ')).join(' ')).toBe('คนส่วนใหญ่คิดว่า [แก้แล้ว] (see this)')
   })
 })

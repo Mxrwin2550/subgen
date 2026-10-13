@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { splitWords } from '../segment'
   import { cues, MIN_CUE } from '../stores/cues.svelte'
   import { player } from '../stores/player.svelte'
   import TimeField from './TimeField.svelte'
@@ -9,6 +10,9 @@
   const cue = $derived(index >= 0 ? cues.list[index] : null)
   const prev = $derived(index > 0 ? cues.list[index - 1] : undefined)
   const next = $derived(index >= 0 ? cues.list[index + 1] : undefined)
+
+  // Whole words only: a line is never split inside a word (Thai uses word boundaries).
+  const words = $derived(cue ? splitWords(cue) : [])
 
   const duration = $derived(player.duration || Infinity)
   const looping = $derived(!!cue && !!player.loop && player.loop.start === cue.start && player.loop.end === cue.end)
@@ -41,6 +45,13 @@
     if (looping) player.loop = { start: cue.start, end }
   }
 
+  /** Splits before each word index in `at`; the first piece stays selected. */
+  function split(at: number[]) {
+    if (!cue) return
+    if (looping) player.stopLoop()
+    cues.selectedId = cues.split(cue.id, at)
+  }
+
   function togglePlay() {
     if (!cue) return
     if (looping) player.stopLoop()
@@ -57,7 +68,22 @@
   {#if cue}
     <header>
       <span class="when">{stamp(cue.start)}</span>
-      <span class="preview">{cue.text.replace(/\n/g, ' ') || 'Empty line'}</span>
+      {#if words.length > 1}
+        <span class="words" title="Click between two words to split the line there">
+          {#each words as w, k}
+            {#if k > 0}
+              <button
+                class="cut"
+                class:space={/^\s/.test(w.text)}
+                aria-label="Split before “{w.text.trim()}”"
+                onclick={() => split([k])}
+              ></button>
+            {/if}<span class="word">{w.text.trim()}</span>
+          {/each}
+        </span>
+      {:else}
+        <span class="words">{cue.text.replace(/\n/g, ' ') || 'Empty line'}</span>
+      {/if}
     </header>
 
     <div class="times">
@@ -82,6 +108,12 @@
           Play this line
         {/if}
       </button>
+      <button
+        class="btn small"
+        disabled={words.length < 2}
+        title="Put every word on its own line"
+        onclick={() => split(words.map((_, k) => k).slice(1))}
+      >Split into words</button>
       <button class="btn small" disabled={!next} onclick={() => cues.mergeNext(cue.id)}>Merge with next</button>
     </div>
   {:else}
@@ -112,11 +144,36 @@
     color: var(--accent-text);
   }
 
-  .preview {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .words {
+    flex: 1;
+    min-width: 0;
     font-weight: 500;
+    line-height: 1.6;
+  }
+
+  /* A split point between two words: a faint mark that turns into an orange
+     "cut here" bar on hover. Wider where the text has a space. */
+  .cut {
+    display: inline-block;
+    width: 7px;
+    height: 1.25em;
+    margin: 0 1px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    vertical-align: -0.25em;
+    background: linear-gradient(var(--border), var(--border)) center / 1px 60% no-repeat;
+    cursor: pointer;
+  }
+
+  .cut.space {
+    width: 11px;
+  }
+
+  .cut:hover,
+  .cut:focus-visible {
+    background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat, var(--accent-soft);
+    outline: none;
   }
 
   .times {

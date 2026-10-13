@@ -3,7 +3,9 @@ import {
   findActiveCue,
   joinTexts,
   newCueId,
+  relayout,
   rewrap,
+  splitCue,
   type Cue,
   type Segment,
 } from '../segment'
@@ -32,8 +34,6 @@ class CueStore {
   list = $state<Cue[]>([])
   /** Target average words per subtitle; null = automatic (by length). */
   wordsPerCue = $state<number | null>(readWordsPerCue())
-  /** The transcription the cues were built from, for re-splitting. */
-  private source: Segment[] = []
   /** Bumped on every change to `list`, so exports know when they're stale. */
   version = $state(0)
   /** Cue whose details popover is open. */
@@ -52,7 +52,6 @@ class CueStore {
   active = $derived(this.activeIndex >= 0 ? this.list[this.activeIndex] : null)
 
   load(segments: Segment[]) {
-    this.source = segments
     this.list = buildCues(segments, { wordsPerCue: this.wordsPerCue })
     this.version++
     this.past = []
@@ -66,9 +65,9 @@ class CueStore {
   }
 
   /**
-   * Changes how many words each subtitle holds and re-splits the transcript.
-   * This rebuilds the lines from the original transcription, so it's one
-   * undoable step (text edits made before it can be restored with Undo).
+   * Changes how many words each subtitle holds and regroups the lines. Works on
+   * the current lines, so corrected text, added/deleted lines, splits and moved
+   * times are kept. One undoable step.
    */
   setWordsPerCue(n: number | null) {
     this.wordsPerCue = n && n > 0 ? n : null
@@ -77,8 +76,8 @@ class CueStore {
     } catch {
       // A convenience only; ignore storage failures.
     }
-    if (!this.source.length) return
-    const rebuilt = buildCues(this.source, { wordsPerCue: this.wordsPerCue })
+    if (!this.list.length) return
+    const rebuilt = relayout(this.list, { wordsPerCue: this.wordsPerCue })
     this.commit((list) => {
       list.splice(0, list.length, ...rebuilt)
     })
@@ -160,9 +159,25 @@ class CueStore {
     if (i < 0 || i >= this.list.length - 1) return
     this.commit((list) => {
       const [a, b] = [list[i], list[i + 1]]
-      list[i] = { ...a, end: Math.max(a.end, b.end), text: joinTexts(a.text, b.text) }
+      const words = a.words && b.words ? [...a.words, ...b.words] : undefined
+      list[i] = { ...a, end: Math.max(a.end, b.end), text: joinTexts(a.text, b.text), words }
       list.splice(i + 1, 1)
     })
+  }
+
+  /**
+   * Splits a line before each word index in `at` (see splitWords in segment.ts);
+   * every piece gets its own timing. Returns the first piece's id (the same line).
+   */
+  split(id: number, at: number[]): number {
+    const cue = this.get(id)
+    if (!cue) return id
+    const pieces = splitCue(cue, at)
+    if (pieces.length < 2) return id
+    this.commit((list) => {
+      list.splice(list.findIndex((c) => c.id === id), 1, ...pieces)
+    })
+    return pieces[0].id
   }
 
   remove(id: number) {
@@ -188,11 +203,13 @@ class CueStore {
     const start = prev ? prev.end : 0
     const room = next ? next.start - start : Infinity
     const end = Math.min(duration || Infinity, start + Math.min(2, room >= 0.5 ? room : 2))
-    const cue: Cue = { id: newCueId(), start: round3(start), end: round3(Math.max(end, start + MIN_CUE)), text: '' }
+    const id = newCueId()
+    // An added line is a sentence of its own (negative ids never clash with segment indexes).
+    const cue: Cue = { id, start: round3(start), end: round3(Math.max(end, start + MIN_CUE)), text: '', seg: -id }
     this.commit((list) => {
       list.splice(i + 1, 0, cue)
     })
-    return cue.id
+    return id
   }
 }
 

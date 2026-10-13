@@ -33,6 +33,24 @@ export interface Cue {
   end: number
   /** Up to two lines separated by "\n". */
   text: string
+  /**
+   * The transcription's words with their spoken start times, so a split puts each
+   * piece where its first word is said. Ignored once the text no longer matches.
+   */
+  words?: Word[]
+  /**
+   * The spoken sentence (transcription segment) the line came from. Changing the
+   * words per subtitle regroups words only within a sentence. Added lines get a
+   * sentence of their own (a negative number).
+   */
+  seg?: number
+}
+
+/** A word (unit that is never split) with the time it is spoken. */
+export interface Word {
+  text: string
+  start: number
+  end: number
 }
 
 export const LIMITS = {
@@ -67,11 +85,7 @@ export function displayLength(text: string): number {
 /** When a token starts: DTW-aligned time if whisper provided it, else its decoder timestamp. */
 export const tokenStart = (t: Token) => t.dtw ?? t.start
 
-interface Unit {
-  text: string
-  start: number
-  end: number
-}
+type Unit = Word
 
 /**
  * Groups tokens into units that must stay together: English words, and Thai
@@ -219,6 +233,13 @@ export function textUnits(text: string): Unit[] {
       space = ''
     }
   }
+  // An opening bracket or quote belongs to the word after it ("[แก้ไข]", "(see").
+  for (let i = units.length - 2; i >= 0; i--) {
+    if (/^\s*[([{"“‘«]+$/.test(units[i].text)) {
+      units[i + 1] = { ...units[i + 1], text: units[i].text + units[i + 1].text.trimStart() }
+      units.splice(i, 1)
+    }
+  }
   return mergeUnsafeThaiBreaks(units)
 }
 
@@ -240,42 +261,166 @@ export function joinTexts(a: string, b: string): string {
   return rewrap(left + sep + right)
 }
 
+const squash = (s: string) => s.replace(/\s+/g, '')
+
+/** The cue's words with their times, if the text still matches the transcription. */
+function timedWords(cue: Cue): Word[] | null {
+  const w = cue.words
+  return w?.length && squash(w.map((u) => u.text).join('')) === squash(cue.text) ? w : null
+}
+
+/**
+ * The places a cue can be split: its words (Thai via ICU word boundaries, others at
+ * spaces), never inside a word. Splitting before `words[k]` for k ≥ 1 is allowed.
+ */
+export function splitWords(cue: Cue): Word[] {
+  return timedWords(cue) ?? textUnits(flatten(cue.text))
+}
+
+/** Shortest piece a split creates. */
+const MIN_PIECE = 0.1
+
+/**
+ * Splits a cue before each word index in `at` (see splitWords). Each piece starts
+ * when its first word is spoken; if the text was edited (no word times), the time
+ * is shared out by text length. The first piece keeps the cue's id.
+ */
+export function splitCue(cue: Cue, at: number[]): Cue[] {
+  const timed = timedWords(cue)
+  const words = timed ?? textUnits(flatten(cue.text))
+  const cuts = [...new Set(at)].filter((k) => k > 0 && k < words.length).sort((a, b) => a - b)
+  if (!cuts.length) return [cue]
+
+  // Shared out by letters (spaces take no time to say).
+  const letters = (ws: Word[]) => displayLength(squash(ws.map((w) => w.text).join('')))
+  const total = letters(words) || 1
+  const span = cue.end - cue.start
+  const bounds = [cue.start]
+  cuts.forEach((k, i) => {
+    const t = timed ? words[k].start : cue.start + (span * letters(words.slice(0, k))) / total
+    // Keep every piece at least MIN_PIECE long and inside the cue.
+    const lo = bounds[i] + MIN_PIECE
+    const hi = cue.end - MIN_PIECE * (cuts.length - i)
+    bounds.push(lo <= hi ? Math.min(Math.max(t, lo), hi) : cue.start + (span * (i + 1)) / (cuts.length + 1))
+  })
+  bounds.push(cue.end)
+
+  const edges = [0, ...cuts, words.length]
+  return edges.slice(0, -1).map((from, i) => {
+    const part = words.slice(from, edges[i + 1])
+    return {
+      id: i === 0 ? cue.id : newCueId(),
+      start: round3(bounds[i]),
+      end: round3(bounds[i + 1]),
+      text: wrap(part, lineCharsFor(joinText(part))),
+      seg: cue.seg,
+      ...(timed ? { words: part.map((w) => ({ ...w })) } : {}),
+    }
+  })
+}
+
 let nextId = 1
 export const newCueId = () => nextId++
 
 /** Converts whisper segments into timed subtitle cues. */
 export function buildCues(segments: Segment[], options: BuildOptions = {}): Cue[] {
   const cues: Cue[] = []
-  const wordsPerCue = options.wordsPerCue && options.wordsPerCue > 0 ? options.wordsPerCue : null
-
-  for (const seg of segments) {
-    const lineChars = isThai(seg.text) ? LIMITS.th.lineChars : LIMITS.en.lineChars
+  segments.forEach((seg, n) => {
     const units = toUnits(seg.tokens)
-
     if (units.length === 0) {
       if (seg.text.trim()) {
-        cues.push({ id: newCueId(), start: seg.start, end: seg.end, text: seg.text.trim() })
+        cues.push({ id: newCueId(), start: seg.start, end: seg.end, text: seg.text.trim(), seg: n })
       }
-      continue
+      return
     }
-
-    const groups = wordsPerCue ? groupByWords(units, wordsPerCue) : groupByLength(units, lineChars)
     // DTW word times are steadier than whisper's segment timestamps (measured
     // ±0.07 s vs ±0.2–0.3 s), so prefer them for where speech starts.
     const aligned = seg.tokens.some((t) => t.dtw != null)
-
-    groups.forEach((g, i) => {
-      const text = wrap(g, lineChars)
-      if (!text) return
-      const last = i === groups.length - 1
-      const start = i === 0 && !aligned ? seg.start : g[0].start
-      // Short word-count captions run back to back so text never blinks off mid-sentence.
-      const end = last ? seg.end : wordsPerCue ? groups[i + 1][0].start : g.at(-1)!.end
-      cues.push({ id: newCueId(), start, end, text })
-    })
-  }
-
+    cues.push(...layoutSentence(units, aligned ? units[0].start : seg.start, seg.end, n, options))
+  })
   return normalizeTimes(cues)
+}
+
+/** Lays out one spoken sentence's words as subtitle cues running from `start` to `end`. */
+function layoutSentence(units: Word[], start: number, end: number, seg: number | undefined, options: BuildOptions): Cue[] {
+  const wordsPerCue = options.wordsPerCue && options.wordsPerCue > 0 ? options.wordsPerCue : null
+  const lineChars = lineCharsFor(joinText(units))
+  const groups = wordsPerCue ? groupByWords(units, wordsPerCue) : groupByLength(units, lineChars)
+  const cues: Cue[] = []
+  groups.forEach((g, i) => {
+    const text = wrap(g, lineChars)
+    if (!text) return
+    const last = i === groups.length - 1
+    // Short word-count captions run back to back so text never blinks off mid-sentence.
+    const cueEnd = last ? end : wordsPerCue ? groups[i + 1][0].start : g.at(-1)!.end
+    cues.push({ id: newCueId(), start: i === 0 ? start : g[0].start, end: cueEnd, text, words: g.map((u) => ({ ...u })), seg })
+  })
+  return cues
+}
+
+/**
+ * The cue's words with a time each, kept inside the cue (so a moved start or end
+ * sticks). Edited text has no word times, so its time is shared out by letters.
+ */
+function wordsWithTimes(cue: Cue): Word[] {
+  const timed = timedWords(cue)
+  if (timed) {
+    return timed.map((w, i) => ({
+      text: w.text,
+      start: i === 0 ? cue.start : Math.min(Math.max(w.start, cue.start), cue.end),
+      end: i === timed.length - 1 ? cue.end : Math.min(Math.max(w.end, cue.start), cue.end),
+    }))
+  }
+  const words = textUnits(flatten(cue.text))
+  const letters = (w: Word) => displayLength(squash(w.text))
+  const total = words.reduce((n, w) => n + letters(w), 0) || 1
+  let at = cue.start
+  return words.map((w) => {
+    const start = at
+    at += ((cue.end - cue.start) * letters(w)) / total
+    return { text: w.text, start, end: at }
+  })
+}
+
+/**
+ * Re-groups the current (possibly edited) cues for a new words-per-subtitle
+ * setting. Corrected text, deleted and added lines, splits, merges and moved
+ * times all carry over; words are only regrouped within the same spoken sentence.
+ */
+export function relayout(cues: Cue[], options: BuildOptions = {}): Cue[] {
+  const out: Cue[] = []
+  let run: Cue[] = []
+  const flush = () => {
+    if (!run.length) return
+    const words: Word[] = []
+    for (const cue of run) {
+      const own = wordsWithTimes(cue)
+      const prev = words.at(-1)
+      // An edited line lost its leading space: joined back to the line before, it
+      // needs one, except Thai to Thai. (Unedited words still carry their own.)
+      const edited = !timedWords(cue)
+      if (edited && prev && own.length && !/^\s/.test(own[0].text) && !(isThai(lastChar(prev.text)) && isThai(own[0].text[0]))) {
+        own[0] = { ...own[0], text: ' ' + own[0].text }
+      }
+      words.push(...own)
+    }
+    if (words.length) {
+      words[0] = { ...words[0], text: words[0].text.trimStart() }
+      out.push(...layoutSentence(words, run[0].start, run.at(-1)!.end, run[0].seg, options))
+    } else {
+      out.push(...run.map((c) => ({ ...c })))
+    }
+    run = []
+  }
+  for (const cue of [...cues].sort((a, b) => a.start - b.start)) {
+    // Added lines (no sentence) and empty lines stay lines of their own.
+    const joins = run.length > 0 && cue.seg !== undefined && cue.seg === run[0].seg && cue.text.trim() !== ''
+    if (!joins) flush()
+    run.push(cue)
+    if (cue.seg === undefined || !cue.text.trim()) flush()
+  }
+  flush()
+  return normalizeTimes(out)
 }
 
 /**
