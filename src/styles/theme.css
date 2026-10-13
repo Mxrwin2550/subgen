@@ -135,6 +135,12 @@ input {
   background: var(--accent-hover);
 }
 
+.btn.small {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
 .btn:disabled {
   opacity: 0.45;
 }

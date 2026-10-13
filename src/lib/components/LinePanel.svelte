@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { splitWords } from '../segment'
   import { cues, MIN_CUE } from '../stores/cues.svelte'
   import { player } from '../stores/player.svelte'
   import TimeField from './TimeField.svelte'
@@ -11,31 +10,31 @@
   const prev = $derived(index > 0 ? cues.list[index - 1] : undefined)
   const next = $derived(index >= 0 ? cues.list[index + 1] : undefined)
 
-  // Whole words only: a line is never split inside a word (Thai uses word boundaries).
-  const words = $derived(cue ? splitWords(cue) : [])
-
   const duration = $derived(player.duration || Infinity)
   const looping = $derived(!!cue && !!player.loop && player.loop.start === cue.start && player.loop.end === cue.end)
 
   const warnings = $derived(
     cue
       ? ([
+          cue.end - cue.start < MIN_CUE ? 'No length yet — set its start and end' : null,
           prev && prev.end > cue.start ? 'Overlaps the previous line' : null,
           next && next.start < cue.end ? 'Overlaps the next line' : null,
         ].filter(Boolean) as string[])
       : [],
   )
 
+  // A start after the end moves the end along (new lines start with no length).
   const validateStart = (t: number) =>
-    t < 0 ? 'Must be 0 or later' : cue && t > cue.end - MIN_CUE ? 'Must be before the end' : null
+    t < 0 ? 'Must be 0 or later' : t > duration - MIN_CUE + 0.001 ? 'Past the end of the video' : null
   const validateEnd = (t: number) =>
     cue && t < cue.start + MIN_CUE ? 'Must be after the start' : t > duration + 0.001 ? 'Past the end of the video' : null
 
   function setStart(t: number) {
     if (!cue) return
-    const start = Math.min(Math.max(0, t), cue.end - MIN_CUE)
-    cues.setTimes(cue.id, start, cue.end)
-    if (looping) player.loop = { start, end: cue.end }
+    const start = Math.max(0, t)
+    const end = Math.max(cue.end, start + MIN_CUE)
+    cues.setTimes(cue.id, start, end)
+    if (looping) player.loop = { start, end }
   }
 
   function setEnd(t: number) {
@@ -43,13 +42,6 @@
     const end = Math.max(cue.start + MIN_CUE, Math.min(t, duration))
     cues.setTimes(cue.id, cue.start, end)
     if (looping) player.loop = { start: cue.start, end }
-  }
-
-  /** Splits before each word index in `at`; the first piece stays selected. */
-  function split(at: number[]) {
-    if (!cue) return
-    if (looping) player.stopLoop()
-    cues.selectedId = cues.split(cue.id, at)
   }
 
   function togglePlay() {
@@ -68,22 +60,7 @@
   {#if cue}
     <header>
       <span class="when">{stamp(cue.start)}</span>
-      {#if words.length > 1}
-        <span class="words" title="Click between two words to split the line there">
-          {#each words as w, k}
-            {#if k > 0}
-              <button
-                class="cut"
-                class:space={/^\s/.test(w.text)}
-                aria-label="Split before “{w.text.trim()}”"
-                onclick={() => split([k])}
-              ></button>
-            {/if}<span class="word">{w.text.trim()}</span>
-          {/each}
-        </span>
-      {:else}
-        <span class="words">{cue.text.replace(/\n/g, ' ') || 'Empty line'}</span>
-      {/if}
+      <span class="words">{cue.text.replace(/\n/g, ' ') || 'Empty line'}</span>
     </header>
 
     <div class="times">
@@ -108,17 +85,10 @@
           Play this line
         {/if}
       </button>
-      <button
-        class="btn small"
-        disabled={words.length < 2}
-        title="Put every word on its own line"
-        onclick={() => split(words.map((_, k) => k).slice(1))}
-      >Split into words</button>
-      <button class="btn small" disabled={!next} onclick={() => cues.mergeNext(cue.id)}>Merge with next</button>
     </div>
   {:else}
     <p class="blank">
-      {cues.merging ? 'Picking lines to merge — press Merge above when done' : 'Click a line to adjust its timing'}
+      {cues.tool ? 'Pick lines in the transcript, then confirm above' : 'Click a line to adjust its timing'}
     </p>
   {/if}
 </section>
@@ -151,31 +121,6 @@
     min-width: 0;
     font-weight: 500;
     line-height: 1.6;
-  }
-
-  /* A split point between two words: a faint mark that turns into an orange
-     "cut here" bar on hover. Wider where the text has a space. */
-  .cut {
-    display: inline-block;
-    width: 7px;
-    height: 1.25em;
-    margin: 0 1px;
-    padding: 0;
-    border: 0;
-    border-radius: 2px;
-    vertical-align: -0.25em;
-    background: linear-gradient(var(--border), var(--border)) center / 1px 60% no-repeat;
-    cursor: pointer;
-  }
-
-  .cut.space {
-    width: 11px;
-  }
-
-  .cut:hover,
-  .cut:focus-visible {
-    background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat, var(--accent-soft);
-    outline: none;
   }
 
   .times {
@@ -212,12 +157,6 @@
     margin: 0;
     color: var(--text-3);
     text-align: center;
-  }
-
-  :global(.btn.small) {
-    height: 26px;
-    padding: 0 9px;
-    font-size: 12px;
   }
 
   .btn.on {

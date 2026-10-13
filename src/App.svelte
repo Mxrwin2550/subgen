@@ -52,11 +52,11 @@
     }
     if (typing || e.ctrlKey || e.altKey || e.metaKey) return
 
-    // Picking lines to merge: Esc leaves, Enter merges the picked lines.
-    if (cues.merging && (e.key === 'Escape' || e.key === 'Enter')) {
+    // A Modify tool is active: Esc leaves it, Enter applies it.
+    if (cues.tool && (e.key === 'Escape' || e.key === 'Enter')) {
       e.preventDefault()
-      if (e.key === 'Escape') cues.cancelMerge()
-      else cues.finishMerge()
+      if (e.key === 'Escape') cues.cancelTool()
+      else cues.finishTool()
       return
     }
 
@@ -79,12 +79,12 @@
 
   /**
    * Clicking anywhere else clears the selected line, returning the Line panel to
-   * blank. Kept: lines themselves (they select on click), the Line panel, and "+"
-   * (it inserts after the selection, so it must still see it).
+   * blank. Kept: lines themselves (they select on click), the Line panel, and the
+   * Modify menu (its tools start from the selected line).
    */
   function onPointerDown(e: PointerEvent) {
     if (cues.selectedId === null) return
-    if ((e.target as Element | null)?.closest?.('.row, .line-panel, .icon.add')) return
+    if ((e.target as Element | null)?.closest?.('.row, .line-panel, .modify')) return
     cues.selectedId = null
   }
 

@@ -323,69 +323,177 @@ describe('timing after the text was edited', () => {
   })
 })
 
-describe('merge button: picking adjacent lines', () => {
+describe('Modify tools', () => {
   const five = () => ['one', 'two', 'three', 'four', 'five'].map((t, i) => segment(i, i + 1, t))
   const id = (i: number) => cues.list[i].id
-  const picked = () => (cues.merging ?? []).map((p) => cues.get(p)!.text)
+  const picked = () => cues.picked.map((p) => cues.get(p)!.text)
+  const rows = () => cues.list.map((c) => [c.text, c.start, c.end])
 
   beforeEach(() => {
+    cues.setWordsPerCue(null)
     cues.load(five())
-    cues.startMerge()
   })
 
-  it('extends to include the lines in between, and only trims at the ends', () => {
-    cues.pickForMerge(id(1))
-    cues.pickForMerge(id(3))
-    expect(picked()).toEqual(['two', 'three', 'four'])
-    cues.pickForMerge(id(2)) // inside the run: nothing changes
-    expect(picked()).toEqual(['two', 'three', 'four'])
-    cues.pickForMerge(id(3)) // last: taken off
-    expect(picked()).toEqual(['two', 'three'])
-    cues.pickForMerge(id(0)) // before: added
-    expect(picked()).toEqual(['one', 'two', 'three'])
+  describe('merge', () => {
+    beforeEach(() => cues.startTool('merge'))
+
+    it('extends to include the lines in between, and only trims at the ends', () => {
+      cues.pick(id(1))
+      cues.pick(id(3))
+      expect(picked()).toEqual(['two', 'three', 'four'])
+      cues.pick(id(2)) // inside the run: nothing changes
+      expect(picked()).toEqual(['two', 'three', 'four'])
+      cues.pick(id(3)) // last: taken off
+      expect(picked()).toEqual(['two', 'three'])
+      cues.pick(id(0)) // before: added
+      expect(picked()).toEqual(['one', 'two', 'three'])
+    })
+
+    it('merges the picked lines into one, as one undo step', () => {
+      cues.pick(id(1))
+      cues.pick(id(3))
+      cues.finishTool()
+      expect(rows()).toEqual([
+        ['one', 0, 1],
+        ['two three four', 1, 4],
+        ['five', 4, 5],
+      ])
+      expect(cues.tool).toBeNull()
+      expect(cues.get(cues.selectedId!)!.text).toBe('two three four')
+      cues.undo()
+      expect(cues.list).toHaveLength(5)
+    })
+
+    it('starts from the selected line and needs at least two lines', () => {
+      cues.cancelTool()
+      cues.selectedId = id(2)
+      cues.startTool('merge')
+      expect(picked()).toEqual(['three'])
+      expect(cues.canFinish).toBe(false)
+      cues.finishTool()
+      expect(cues.list).toHaveLength(5)
+      expect(cues.canUndo).toBe(false)
+    })
+
+    it('refuses lines that are not next to each other', () => {
+      expect(cues.mergeLines([id(0), id(2)])).toBeNull()
+      expect(cues.list).toHaveLength(5)
+    })
   })
 
-  it('merges the picked lines into one, as one undo step', () => {
-    cues.pickForMerge(id(1))
-    cues.pickForMerge(id(2))
-    cues.pickForMerge(id(3))
-    const merged = cues.finishMerge()
-    expect(cues.list.map((c) => [c.text, c.start, c.end])).toEqual([
-      ['one', 0, 1],
-      ['two three four', 1, 4],
-      ['five', 4, 5],
-    ])
-    expect(cues.merging).toBeNull()
-    expect(cues.selectedId).toBe(merged)
-    cues.undo()
-    expect(cues.list).toHaveLength(5)
+  describe('split', () => {
+    beforeEach(() => {
+      cues.load([wordSegment([[' We', 1], [' make', 1.4], [' subtitles', 1.9], [' every', 2.8], [' day.', 3.3]], 4)])
+      cues.startTool('split')
+    })
+
+    it('picks only one line, and splits it where chosen', () => {
+      cues.pick(id(0))
+      expect(cues.canFinish).toBe(false) // no split point yet
+      cues.toggleSplitAt(3)
+      cues.toggleSplitAt(1)
+      expect(cues.splitAt).toEqual([1, 3])
+      cues.toggleSplitAt(1) // off again
+      cues.toggleSplitAt(2)
+      cues.finishTool()
+      expect(rows()).toEqual([
+        ['We make', 1, 1.9],
+        ['subtitles', 1.9, 2.8],
+        ['every day.', 2.8, 4],
+      ])
+    })
+
+    it('can split before every word, and picking another line starts over', () => {
+      cues.load([...five(), wordSegment([[' We', 6], [' make', 6.4], [' it.', 6.9]], 7.5)])
+      cues.startTool('split')
+      cues.pick(id(0))
+      cues.toggleSplitAt(1)
+      cues.pick(id(5))
+      expect(cues.picked).toEqual([id(5)])
+      expect(cues.splitAt).toEqual([])
+      cues.splitEveryWord(3)
+      expect(cues.splitAt).toEqual([1, 2])
+      cues.finishTool()
+      expect(cues.list.slice(5).map((c) => c.text)).toEqual(['We', 'make', 'it.'])
+    })
+
+    it('keeps word timing when merged lines are split again', () => {
+      cues.cancelTool()
+      cues.split(id(0), [1, 2, 3, 4])
+      cues.startTool('merge')
+      for (const c of [...cues.list]) cues.pick(c.id)
+      cues.finishTool()
+      expect(cues.list.map((c) => c.text)).toEqual(['We make subtitles every day.'])
+      cues.split(id(0), [2])
+      expect(cues.list.map((c) => [c.start, c.end])).toEqual([[1, 1.9], [1.9, 4]])
+    })
   })
 
-  it('starts from the selected line and needs at least two lines', () => {
-    cues.cancelMerge()
-    cues.selectedId = id(2)
-    cues.startMerge()
-    expect(picked()).toEqual(['three'])
-    expect(cues.finishMerge()).toBeNull()
-    expect(cues.list).toHaveLength(5)
-    expect(cues.canUndo).toBe(false)
+  describe('remove', () => {
+    it('starts with nothing picked, even when a line is selected', () => {
+      cues.selectedId = id(1)
+      cues.startTool('remove')
+      expect(cues.picked).toEqual([])
+    })
+
+    it('removes any picked lines (not only adjacent ones) in one undo step', () => {
+      cues.startTool('remove')
+      cues.pick(id(0))
+      cues.pick(id(2))
+      cues.pick(id(4))
+      cues.pick(id(2)) // picked twice: taken off
+      cues.pick(id(3))
+      cues.finishTool()
+      expect(cues.list.map((c) => c.text)).toEqual(['two', 'three'])
+      cues.undo()
+      expect(cues.list).toHaveLength(5)
+    })
   })
 
-  it('refuses lines that are not next to each other', () => {
-    cues.cancelMerge()
-    expect(cues.mergeLines([id(0), id(2)])).toBeNull()
-    expect(cues.list).toHaveLength(5)
+  describe('add lines', () => {
+    it('adds empty lines with no length at the beginning', () => {
+      const ids = cues.appendLines(2, 'start')
+      expect(cues.list.slice(0, 3).map((c) => [c.id, c.text, c.start, c.end])).toEqual([
+        [ids[0], '', 0, 0],
+        [ids[1], '', 0, 0],
+        [id(2), 'one', 0, 1],
+      ])
+    })
+
+    it('adds them at the end, after the last line, as one undo step', () => {
+      cues.appendLines(3, 'end')
+      expect(cues.list.slice(5).map((c) => [c.text, c.start, c.end])).toEqual([
+        ['', 5, 5],
+        ['', 5, 5],
+        ['', 5, 5],
+      ])
+      cues.undo()
+      expect(cues.list).toHaveLength(5)
+    })
+
+    it('lets a new line get times later, its end following a later start', () => {
+      const [added] = cues.appendLines(1, 'end')
+      cues.setTimes(added, 6, 6)
+      expect(cues.get(added)).toMatchObject({ start: 6, end: 6.1 })
+      cues.setText(added, 'Thanks for watching')
+      cues.setWordsPerCue(1)
+      expect(cues.list.slice(-3).map((c) => c.text)).toEqual(['Thanks', 'for', 'watching'])
+    })
   })
 
-  it('keeps word timing when merged lines are split again', () => {
-    cues.cancelMerge()
-    cues.load([wordSegment([[' We', 1], [' make', 1.4], [' subtitles', 1.9], [' every', 2.8], [' day.', 3.3]], 4)])
-    cues.split(cues.list[0].id, [1, 2, 3, 4])
-    cues.startMerge()
-    for (const c of [...cues.list]) cues.pickForMerge(c.id)
-    cues.finishMerge()
-    expect(cues.list.map((c) => c.text)).toEqual(['We make subtitles every day.'])
-    cues.split(cues.list[0].id, [2])
-    expect(cues.list.map((c) => [c.start, c.end])).toEqual([[1, 1.9], [1.9, 4]])
+  describe('reset changes', () => {
+    it('brings back the original transcription, and Undo takes the reset back', () => {
+      expect(cues.canReset).toBe(false)
+      cues.setText(id(0), 'changed')
+      cues.startTool('remove')
+      cues.pick(id(1))
+      cues.finishTool()
+      cues.appendLines(2, 'end')
+      expect(cues.canReset).toBe(true)
+      cues.resetToOriginal()
+      expect(cues.list.map((c) => c.text)).toEqual(['one', 'two', 'three', 'four', 'five'])
+      cues.undo()
+      expect(cues.list.map((c) => c.text)).toEqual(['changed', 'three', 'four', 'five', '', ''])
+    })
   })
 })

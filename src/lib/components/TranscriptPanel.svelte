@@ -4,7 +4,8 @@
   import { player } from '../stores/player.svelte'
   import { video } from '../stores/video.svelte'
   import CueRow from './CueRow.svelte'
-  import { WORDS_PER_CUE_CHOICES } from '../segment'
+  import ModifyMenu from './ModifyMenu.svelte'
+  import { splitWords, WORDS_PER_CUE_CHOICES } from '../segment'
   import { isMac, shortcut } from '../platform'
 
   const LANG_NAMES: Record<string, string> = { th: 'Thai', en: 'English' }
@@ -61,25 +62,22 @@
     if (['PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) pauseFollow()
   }
 
-  /** "+": a new empty line at the very beginning, or after the selected line. */
-  function addLine() {
-    const id = cues.insertLine(cues.selectedId, player.duration)
-    cues.selectedId = id
-    cues.editingId = id
-    // The new row mounts on the next frame; bring it into view.
+  /** Newly added lines: select the first and bring it into view. */
+  function showAdded(ids: number[]) {
+    if (!ids.length) return
+    cues.selectedId = ids[0]
+    // The new rows mount on the next frame.
     requestAnimationFrame(() => {
-      const row = listEl?.querySelector<HTMLElement>(`[data-id="${id}"]`)
+      const row = listEl?.querySelector<HTMLElement>(`[data-id="${ids[0]}"]`)
       row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     })
   }
 
-  /** Merge button: start picking lines, or leave picking without merging. */
-  function toggleMerge() {
-    if (cues.merging) cues.cancelMerge()
-    else cues.startMerge()
-  }
-
-  const pickedCount = $derived(cues.merging?.length ?? 0)
+  const pickedCount = $derived(cues.picked.length)
+  // Split tool: the chosen line's words, with the split points between them.
+  const splitLine = $derived(cues.tool === 'split' && cues.picked.length ? cues.get(cues.picked[0]) : undefined)
+  const splitLineWords = $derived(splitLine ? splitWords(splitLine) : [])
+  const pieces = $derived(cues.splitAt.length + 1)
 
   function seek(time: number) {
     player.seekToLine(time)
@@ -113,30 +111,7 @@
         {/each}
       </select>
     </label>
-    <button
-      class="icon add"
-      disabled={!video.current || transcription.running}
-      title={cues.selectedId === null ? 'Add a line at the beginning' : 'Add a line after the selected one'}
-      aria-label={cues.selectedId === null ? 'Add a line at the beginning' : 'Add a line after the selected line'}
-      onclick={addLine}
-    >
-      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-      </svg>
-    </button>
-    <button
-      class="icon merge"
-      class:on={cues.merging !== null}
-      disabled={cues.list.length < 2 || transcription.running}
-      title="Merge lines: pick the lines next to each other, then press Merge"
-      aria-label="Merge lines"
-      aria-pressed={cues.merging !== null}
-      onclick={toggleMerge}
-    >
-      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2.5 8h11M8 1.8v4M5.8 3.9 8 6.1l2.2-2.2M8 14.2v-4M5.8 12.1 8 9.9l2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
-    </button>
+    <ModifyMenu onadded={showAdded} />
     {#if cues.list.length}
       <div class="history">
         <button class="icon" disabled={!cues.canUndo} title="Undo ({shortcut('Z')})" aria-label="Undo" onclick={() => cues.undo()}>
@@ -156,20 +131,55 @@
     {/if}
   </header>
 
-  {#if cues.merging}
-    <div class="merge-bar" role="status">
-      <span class="what">
-        {#if pickedCount === 0}
-          Click the lines to merge
-        {:else if pickedCount === 1}
-          1 line picked · click the next or previous line
+  {#if cues.tool}
+    <div class="tool-bar" role="status">
+      {#if cues.tool === 'split'}
+        {#if !splitLine}
+          <span class="what">Click the line to split</span>
+        {:else if splitLineWords.length < 2}
+          <span class="what">This line has only one word — pick another</span>
         {:else}
-          <b>{pickedCount} lines</b> picked
+          <div class="split-pick">
+            <span class="what">Click between words where the line should be cut</span>
+            <div class="words">
+              {#each splitLineWords as w, k}
+                {#if k > 0}
+                  <button
+                    class="cut"
+                    class:space={/^\s/.test(w.text)}
+                    class:on={cues.splitAt.includes(k)}
+                    aria-pressed={cues.splitAt.includes(k)}
+                    aria-label="Split before “{w.text.trim()}”"
+                    onclick={() => cues.toggleSplitAt(k)}
+                  ></button>
+                {/if}<span class="word">{w.text.trim()}</span>
+              {/each}
+            </div>
+          </div>
+          <button class="btn small" onclick={() => cues.splitEveryWord(splitLineWords.length)}>
+            {cues.splitAt.length === splitLineWords.length - 1 ? 'Clear' : 'Every word'}
+          </button>
         {/if}
-      </span>
-      <button class="btn small" onclick={() => cues.cancelMerge()}>Cancel</button>
-      <button class="btn small primary" disabled={pickedCount < 2} onclick={() => cues.finishMerge()}>
-        Merge{pickedCount >= 2 ? ` ${pickedCount} lines` : ''}
+      {:else}
+        <span class="what">
+          {#if pickedCount === 0}
+            {cues.tool === 'merge' ? 'Click the lines to merge' : 'Click the lines to remove'}
+          {:else if pickedCount === 1 && cues.tool === 'merge'}
+            1 line picked · click the next or previous line
+          {:else}
+            <b>{pickedCount} line{pickedCount > 1 ? 's' : ''}</b> picked
+          {/if}
+        </span>
+      {/if}
+      <button class="btn small" onclick={() => cues.cancelTool()}>Cancel</button>
+      <button class="btn small primary" class:danger={cues.tool === 'remove'} disabled={!cues.canFinish} onclick={() => cues.finishTool()}>
+        {#if cues.tool === 'merge'}
+          Merge{pickedCount >= 2 ? ` ${pickedCount} lines` : ''}
+        {:else if cues.tool === 'split'}
+          Split{cues.splitAt.length ? ` into ${pieces}` : ''}
+        {:else}
+          Remove{pickedCount ? ` ${pickedCount} line${pickedCount > 1 ? 's' : ''}` : ''}
+        {/if}
       </button>
     </div>
   {/if}
@@ -294,34 +304,9 @@
     opacity: 0.35;
   }
 
-  .icon.add {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-  }
-
-  .icon.add:hover:not(:disabled) {
-    background: var(--accent-soft);
-    color: var(--accent-text);
-  }
-
-  .icon.merge {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-  }
-
-  .icon.merge:hover:not(:disabled) {
-    background: var(--accent-soft);
-    color: var(--accent-text);
-  }
-
-  .icon.merge.on {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-
-  .merge-bar {
+  .tool-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding: 7px 10px 7px 14px;
@@ -331,15 +316,59 @@
     animation: drop 0.15s var(--ease);
   }
 
-  .merge-bar .what {
+  .tool-bar .what {
     flex: 1;
     min-width: 0;
     color: var(--text-2);
   }
 
-  .merge-bar b {
+  .tool-bar b {
     color: var(--accent-text);
     font-weight: 600;
+  }
+
+  .tool-bar .btn.danger:not(:disabled) {
+    background: var(--danger);
+    box-shadow: none;
+  }
+
+  .split-pick {
+    display: grid;
+    flex: 1 1 100%;
+    gap: 4px;
+  }
+
+  .split-pick .words {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.7;
+  }
+
+  /* A split point: a faint mark between words; chosen ones are solid orange. */
+  .cut {
+    display: inline-block;
+    width: 9px;
+    height: 1.3em;
+    margin: 0 1px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    vertical-align: -0.3em;
+    background: linear-gradient(var(--text-3), var(--text-3)) center / 1px 55% no-repeat;
+    cursor: pointer;
+  }
+
+  .cut.space {
+    width: 13px;
+  }
+
+  .cut:hover {
+    background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat, rgba(249, 115, 22, 0.18);
+  }
+
+  .cut.on {
+    background: linear-gradient(var(--accent), var(--accent)) center / 3px 100% no-repeat;
   }
 
   @keyframes drop {

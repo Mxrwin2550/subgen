@@ -14,11 +14,11 @@
 
   const selected = $derived(cues.selectedId === cue.id)
   const editing = $derived(cues.editingId === cue.id)
-  // Picked for merging: the run is drawn as one orange block (rounded at its ends).
-  const pick = $derived(cues.merging?.indexOf(cue.id) ?? -1)
-  const picked = $derived(pick >= 0)
-  const pickFirst = $derived(pick === 0)
-  const pickLast = $derived(picked && pick === cues.merging!.length - 1)
+  // Picked for a Modify tool: neighbouring picked lines are drawn as one orange
+  // block, rounded where the block starts and ends.
+  const picked = $derived(cues.pickedSet.has(cue.id))
+  const pickFirst = $derived(picked && !cues.pickedSet.has(cues.list[index - 1]?.id))
+  const pickLast = $derived(picked && !cues.pickedSet.has(cues.list[index + 1]?.id))
 
   let draft = $state('')
   let textarea = $state<HTMLTextAreaElement>()
@@ -30,7 +30,7 @@
   }
 
   function startEdit() {
-    if (cues.merging) return // the row click picks it instead
+    if (cues.tool) return // the row click picks it instead
     cues.selectedId = cue.id
     cues.editingId = cue.id
   }
@@ -71,8 +71,8 @@
   }
 
   function onRowClick(e: MouseEvent) {
-    if (cues.merging) {
-      cues.pickForMerge(cue.id)
+    if (cues.tool) {
+      cues.pick(cue.id)
       return
     }
     if ((e.target as HTMLElement).closest('.text, textarea')) return
@@ -89,13 +89,13 @@
   class:picked
   class:pick-first={pickFirst}
   class:pick-last={pickLast}
-  class:merging={cues.merging !== null}
+  class:picking={cues.tool !== null}
   data-index={index}
   data-id={cue.id}
   aria-current={active ? 'true' : undefined}
   onclick={onRowClick}
 >
-  <button class="time" title="Jump to {stamp(cue.start)}" onclick={() => !cues.merging && onseek(cue.start)}>
+  <button class="time" title="Jump to {stamp(cue.start)}" onclick={() => !cues.tool && onseek(cue.start)}>
     {stamp(cue.start)}
   </button>
 
@@ -149,10 +149,10 @@
     box-shadow: inset 0 0 0 1px var(--accent);
   }
 
-  /* Merge mode: every line is a click target; picked lines form one orange block. */
-  .row.merging,
-  .row.merging .text,
-  .row.merging .time {
+  /* While a Modify tool is active, every line is a click target. */
+  .row.picking,
+  .row.picking .text,
+  .row.picking .time {
     cursor: pointer;
   }
 

@@ -12,6 +12,9 @@ import {
 import { player } from './player.svelte'
 
 const HISTORY_LIMIT = 200
+
+/** The Modify menu's line tools. */
+export type Tool = 'merge' | 'split' | 'remove'
 /** Shortest cue the editor will create or allow. */
 export const MIN_CUE = 0.1
 
@@ -52,13 +55,14 @@ class CueStore {
   active = $derived(this.activeIndex >= 0 ? this.list[this.activeIndex] : null)
 
   load(segments: Segment[]) {
+    this.source = segments
     this.list = buildCues(segments, { wordsPerCue: this.wordsPerCue })
     this.version++
     this.past = []
     this.future = []
     this.selectedId = null
     this.editingId = null
-    this.merging = null
+    this.cancelTool()
   }
 
   clear() {
@@ -84,7 +88,7 @@ class CueStore {
     })
     this.selectedId = null
     this.editingId = null
-    this.merging = null
+    this.cancelTool()
   }
 
   indexOf(id: number) {
@@ -130,7 +134,7 @@ class CueStore {
   private dropStaleSelection() {
     if (this.selectedId !== null && !this.get(this.selectedId)) this.selectedId = null
     if (this.editingId !== null && !this.get(this.editingId)) this.editingId = null
-    if (this.merging) this.merging = this.merging.filter((id) => this.get(id))
+    this.picked = this.picked.filter((id) => this.get(id))
   }
 
   setText(id: number, text: string) {
@@ -187,52 +191,151 @@ class CueStore {
     return firstId
   }
 
-  /** Lines picked with the Merge button (always adjacent), or null when not picking. */
-  merging = $state<number[] | null>(null)
+  /**
+   * The Modify tool in use: picking lines to merge, the line to split, or lines to
+   * remove. Null when no tool is active.
+   */
+  tool = $state<Tool | null>(null)
+  /** Lines picked for the tool (merge: adjacent; split: one; remove: any). */
+  picked = $state<number[]>([])
+  /** Split tool: word indexes to split before (see splitWords in segment.ts). */
+  splitAt = $state<number[]>([])
 
-  /** Starts picking lines to merge, beginning with the selected line if there is one. */
-  startMerge() {
-    const sel = this.selectedId !== null && this.get(this.selectedId) ? this.selectedId : null
+  pickedSet = $derived(new Set(this.picked))
+
+  /**
+   * Starts a tool. Merge and Split begin with the selected line, if any; Remove
+   * starts empty, so only lines clicked on purpose get deleted.
+   */
+  startTool(tool: Tool) {
+    const sel = tool !== 'remove' && this.selectedId !== null && this.get(this.selectedId) ? this.selectedId : null
     this.editingId = null
     this.selectedId = null
-    this.merging = sel === null ? [] : [sel]
+    this.tool = tool
+    this.picked = sel === null ? [] : [sel]
+    this.splitAt = []
   }
 
-  cancelMerge() {
-    this.merging = null
+  cancelTool() {
+    this.tool = null
+    this.picked = []
+    this.splitAt = []
   }
 
   /**
-   * Adds or removes a line while picking, keeping the pick one run of adjacent lines:
-   * a line outside the run extends it (with the lines in between), the first or
-   * last line of the run is taken off, and a line inside it changes nothing.
+   * A line was clicked while a tool is active.
+   * - merge: the pick stays one run of adjacent lines; a line outside the run
+   *   extends it (with the lines in between), the first or last line of the run
+   *   is taken off, and a line inside it changes nothing.
+   * - split: that line becomes the one to split.
+   * - remove: the line is added or taken off.
    */
-  pickForMerge(id: number) {
-    if (this.merging === null) return
+  pick(id: number) {
     const i = this.indexOf(id)
-    if (i < 0) return
-    const picked = this.merging.map((p) => this.indexOf(p)).filter((k) => k >= 0)
-    if (!picked.length) {
-      this.merging = [id]
+    if (!this.tool || i < 0) return
+    if (this.tool === 'split') {
+      if (this.picked[0] !== id) this.splitAt = []
+      this.picked = [id]
       return
     }
-    let lo = Math.min(...picked)
-    let hi = Math.max(...picked)
+    if (this.tool === 'remove') {
+      this.picked = this.pickedSet.has(id) ? this.picked.filter((p) => p !== id) : [...this.picked, id]
+      return
+    }
+    const run = this.picked.map((p) => this.indexOf(p)).filter((k) => k >= 0)
+    if (!run.length) {
+      this.picked = [id]
+      return
+    }
+    let lo = Math.min(...run)
+    let hi = Math.max(...run)
     if (i < lo) lo = i
     else if (i > hi) hi = i
     else if (i === lo) lo++
     else if (i === hi) hi--
     else return
-    this.merging = lo > hi ? [] : this.list.slice(lo, hi + 1).map((c) => c.id)
+    this.picked = lo > hi ? [] : this.list.slice(lo, hi + 1).map((c) => c.id)
   }
 
-  /** Merges the picked lines (two or more) and leaves picking. Returns the merged id. */
-  finishMerge(): number | null {
-    const ids = this.merging ?? []
-    this.merging = null
-    const merged = this.mergeLines(ids)
-    if (merged !== null) this.selectedId = merged
-    return merged
+  /** Split tool: turns a split point (before word `k`) on or off. */
+  toggleSplitAt(k: number) {
+    this.splitAt = this.splitAt.includes(k) ? this.splitAt.filter((x) => x !== k) : [...this.splitAt, k].sort((a, b) => a - b)
+  }
+
+  /** Split tool: split before every word (`words` = the line's word count), or none. */
+  splitEveryWord(words: number) {
+    const all = Array.from({ length: Math.max(0, words - 1) }, (_, k) => k + 1)
+    this.splitAt = this.splitAt.length === all.length ? [] : all
+  }
+
+  /** Whether the tool has enough picked to confirm. */
+  get canFinish(): boolean {
+    if (this.tool === 'merge') return this.picked.length >= 2
+    if (this.tool === 'split') return this.picked.length === 1 && this.splitAt.length > 0
+    if (this.tool === 'remove') return this.picked.length > 0
+    return false
+  }
+
+  /** Applies the tool (one undoable step) and leaves it. */
+  finishTool() {
+    if (!this.canFinish) return
+    const [tool, ids, at] = [this.tool, this.picked, this.splitAt]
+    this.cancelTool()
+    if (tool === 'merge') {
+      const merged = this.mergeLines(ids)
+      if (merged !== null) this.selectedId = merged
+    } else if (tool === 'split') {
+      this.selectedId = this.split(ids[0], at)
+    } else if (tool === 'remove') {
+      this.removeLines(ids)
+    }
+  }
+
+  /** Deletes the given lines as one undoable step. */
+  removeLines(ids: number[]) {
+    const gone = new Set(ids.filter((id) => this.get(id)))
+    if (!gone.size) return
+    this.commit((list) => {
+      list.splice(0, list.length, ...list.filter((c) => !gone.has(c.id)))
+    })
+    this.dropStaleSelection()
+  }
+
+  /**
+   * Adds `count` empty lines at the beginning or the end, with no length (start =
+   * end) so their times are set by hand. One undoable step. Returns their ids.
+   */
+  appendLines(count: number, where: 'start' | 'end'): number[] {
+    const n = Math.max(1, Math.min(100, Math.floor(count) || 1))
+    const at = where === 'start' ? 0 : round3(Math.max(0, ...this.list.map((c) => c.end)))
+    const added: Cue[] = Array.from({ length: n }, () => {
+      const id = newCueId()
+      // An added line is a sentence of its own (negative ids never clash with segment indexes).
+      return { id, start: at, end: at, text: '', seg: -id }
+    })
+    this.commit((list) => {
+      if (where === 'start') list.unshift(...added)
+      else list.push(...added)
+    })
+    return added.map((c) => c.id)
+  }
+
+  /** The transcription the lines were first built from, for Reset changes. */
+  private source: Segment[] = []
+
+  /** Something was changed since the transcription (that Undo could take back). */
+  canReset = $derived(this.canUndo)
+
+  /** Throws away every change and rebuilds the lines from the transcription (undoable). */
+  resetToOriginal() {
+    if (!this.source.length) return
+    const rebuilt = buildCues(this.source, { wordsPerCue: this.wordsPerCue })
+    this.commit((list) => {
+      list.splice(0, list.length, ...rebuilt)
+    })
+    this.cancelTool()
+    this.selectedId = null
+    this.editingId = null
   }
 
   /**
