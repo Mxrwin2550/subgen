@@ -10,7 +10,7 @@
   const ringDash = $derived(`${(transcription.progress / 100) * 50.27} 50.27`)
 
   function startTranscription() {
-    if (video.current && !transcription.running) transcription.start(video.current.src)
+    if (video.current && !transcription.running) transcription.start(video.current.path, video.current.src)
   }
 
   let menuOpen = $state(false)

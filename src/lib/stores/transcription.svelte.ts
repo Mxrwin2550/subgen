@@ -113,7 +113,7 @@ class TranscriptionStore {
     exporter.reset()
   }
 
-  async start(src: string) {
+  async start(path: string, src: string) {
     if (this.running) return
     this.savePrefs()
     const run = ++this.runId
@@ -128,7 +128,7 @@ class TranscriptionStore {
     this.detectedLang = null
 
     try {
-      const samples = await extractAudio(src, signal)
+      const samples = await extractAudio(path, src, signal)
       // Let a cancelled run finish unwinding in the backend first.
       if (this.inflight) await this.inflight
       if (run !== this.runId) return

@@ -1,3 +1,4 @@
+mod audio;
 mod export;
 mod models;
 mod transcribe;
@@ -23,6 +24,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             video::open_video,
+            audio::decode_audio,
             models::list_models,
             transcribe::transcribe,
             transcribe::cancel_transcription,

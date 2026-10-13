@@ -27,6 +27,8 @@ tauri-plugin-dialog = "2"
 whisper-rs = "0.16.0"
 num_cpus = "1.17.0"
 tauri-plugin-drag = "2.1.1"
+# Native audio decoding when the WebView can't (WKWebView and video containers on macOS).
+symphonia = { version = "0.5", default-features = false, features = ["isomp4", "mkv", "aac", "mp3", "alac", "flac", "vorbis", "pcm"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
