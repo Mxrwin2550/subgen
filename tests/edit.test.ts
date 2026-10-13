@@ -375,6 +375,11 @@ describe('Modify tools', () => {
       expect(cues.canUndo).toBe(false)
     })
 
+    it('picks the run dragged over, in either direction', () => {
+      cues.pickRange(3, 1, [], true)
+      expect(picked()).toEqual(['two', 'three', 'four'])
+    })
+
     it('refuses lines that are not next to each other', () => {
       expect(cues.mergeLines([id(0), id(2)])).toBeNull()
       expect(cues.list).toHaveLength(5)
@@ -411,7 +416,7 @@ describe('Modify tools', () => {
       cues.pick(id(5))
       expect(cues.picked).toEqual([id(5)])
       expect(cues.splitAt).toEqual([])
-      cues.splitEveryWord(3)
+      cues.chooseSplitMode('all', 3)
       expect(cues.splitAt).toEqual([1, 2])
       cues.finishTool()
       expect(cues.list.slice(5).map((c) => c.text)).toEqual(['We', 'make', 'it.'])
@@ -434,6 +439,15 @@ describe('Modify tools', () => {
       cues.selectedId = id(1)
       cues.startTool('remove')
       expect(cues.picked).toEqual([])
+    })
+
+    it('picks by dragging: a run is added, or taken off when the drag starts on a picked line', () => {
+      cues.startTool('remove')
+      cues.pick(id(0))
+      cues.pickRange(2, 4, [...cues.picked], true)
+      expect(picked()).toEqual(['one', 'three', 'four', 'five'])
+      cues.pickRange(3, 4, [...cues.picked], false)
+      expect(picked()).toEqual(['one', 'three'])
     })
 
     it('removes any picked lines (not only adjacent ones) in one undo step', () => {

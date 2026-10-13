@@ -72,7 +72,8 @@
 
   function onRowClick(e: MouseEvent) {
     if (cues.tool) {
-      cues.pick(cue.id)
+      // Merge and Remove pick on press/drag (see TranscriptPanel); Split on click.
+      if (cues.tool === 'split') cues.pick(cue.id)
       return
     }
     if ((e.target as HTMLElement).closest('.text, textarea')) return

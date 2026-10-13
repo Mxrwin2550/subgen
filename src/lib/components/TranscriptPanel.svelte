@@ -9,6 +9,7 @@
   import { isMac, shortcut } from '../platform'
 
   const LANG_NAMES: Record<string, string> = { th: 'Thai', en: 'English' }
+  const TOOL_TITLES = { merge: 'Merge lines', split: 'Split a line', remove: 'Remove lines' }
   const RESUME_AFTER_MS = 5000
 
   let listEl = $state<HTMLElement>()
@@ -53,9 +54,46 @@
     resumeFollow()
   }
 
+  // Merge and Remove pick lines by clicking, or by pressing on a line and dragging
+  // over the others. A press without moving to another line counts as a click.
+  let drag: { anchor: number; id: number; base: number[]; adding: boolean; moved: boolean } | null = null
+  const dragPicks = () => cues.tool === 'merge' || cues.tool === 'remove'
+
   function onPointerDown(e: PointerEvent) {
     // Only the scrollbar itself, not clicks on rows.
     if (e.target === listEl) pauseFollow()
+    if (!dragPicks() || e.button !== 0 || !listEl) return
+    const row = (e.target as Element).closest<HTMLElement>('.row')
+    if (!row) return
+    const id = Number(row.dataset.id)
+    drag = { anchor: Number(row.dataset.index), id, base: [...cues.picked], adding: !cues.pickedSet.has(id), moved: false }
+    try {
+      listEl.setPointerCapture(e.pointerId) // keep receiving moves outside the list
+    } catch {
+      // Not a real pointer (e.g. synthetic); moves over the list still work.
+    }
+    e.preventDefault() // no text selection while dragging
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (!drag || !listEl) return
+    const box = listEl.getBoundingClientRect()
+    // Near the top or bottom edge, scroll so lines out of view can be reached.
+    if (e.clientY < box.top + 28) listEl.scrollTop -= 14
+    else if (e.clientY > box.bottom - 28) listEl.scrollTop += 14
+    const y = Math.min(Math.max(e.clientY, box.top + 2), box.bottom - 2)
+    const row = document.elementFromPoint(box.left + 24, y)?.closest<HTMLElement>('.row')
+    if (!row) return
+    const i = Number(row.dataset.index)
+    if (i !== drag.anchor) drag.moved = true
+    if (drag.moved) cues.pickRange(drag.anchor, i, drag.base, drag.adding)
+  }
+
+  function onPointerUp() {
+    if (!drag) return
+    const { moved, id } = drag
+    drag = null
+    if (!moved) cues.pick(id)
   }
 
   function onKeydown(e: KeyboardEvent) {
@@ -77,7 +115,6 @@
   // Split tool: the chosen line's words, with the split points between them.
   const splitLine = $derived(cues.tool === 'split' && cues.picked.length ? cues.get(cues.picked[0]) : undefined)
   const splitLineWords = $derived(splitLine ? splitWords(splitLine) : [])
-  const pieces = $derived(cues.splitAt.length + 1)
 
   function seek(time: number) {
     player.seekToLine(time)
@@ -133,54 +170,58 @@
 
   {#if cues.tool}
     <div class="tool-bar" role="status">
-      {#if cues.tool === 'split'}
-        {#if !splitLine}
-          <span class="what">Click the line to split</span>
-        {:else if splitLineWords.length < 2}
-          <span class="what">This line has only one word — pick another</span>
-        {:else}
-          <div class="split-pick">
-            <span class="what">Click between words where the line should be cut</span>
-            <div class="words">
-              {#each splitLineWords as w, k}
-                {#if k > 0}
-                  <button
-                    class="cut"
-                    class:space={/^\s/.test(w.text)}
-                    class:on={cues.splitAt.includes(k)}
-                    aria-pressed={cues.splitAt.includes(k)}
-                    aria-label="Split before “{w.text.trim()}”"
-                    onclick={() => cues.toggleSplitAt(k)}
-                  ></button>
-                {/if}<span class="word">{w.text.trim()}</span>
-              {/each}
-            </div>
-          </div>
-          <button class="btn small" onclick={() => cues.splitEveryWord(splitLineWords.length)}>
-            {cues.splitAt.length === splitLineWords.length - 1 ? 'Clear' : 'Every word'}
-          </button>
-        {/if}
-      {:else}
-        <span class="what">
-          {#if pickedCount === 0}
-            {cues.tool === 'merge' ? 'Click the lines to merge' : 'Click the lines to remove'}
-          {:else if pickedCount === 1 && cues.tool === 'merge'}
-            1 line picked · click the next or previous line
+      <div class="info">
+        <span class="title">{TOOL_TITLES[cues.tool]}</span>
+        {#if cues.tool === 'split'}
+          {#if !splitLine}
+            <span class="what">Click the line to split</span>
+          {:else if splitLineWords.length < 2}
+            <span class="what">This line has only one word — pick another</span>
           {:else}
-            <b>{pickedCount} line{pickedCount > 1 ? 's' : ''}</b> picked
+            <div class="seg" role="radiogroup" aria-label="How to split">
+              <button role="radio" aria-checked={cues.splitMode === 'all'} class:on={cues.splitMode === 'all'} onclick={() => cues.chooseSplitMode('all', splitLineWords.length)}>
+                Split all
+              </button>
+              <button role="radio" aria-checked={cues.splitMode === 'selected'} class:on={cues.splitMode === 'selected'} onclick={() => cues.chooseSplitMode('selected', splitLineWords.length)}>
+                Split at selected
+              </button>
+            </div>
+            {#if cues.splitMode === 'all'}
+              <span class="what">Every word gets its own line · <b>{splitLineWords.length} lines</b></span>
+            {:else if cues.splitMode === 'selected'}
+              <span class="what">Click between words to choose the cuts</span>
+              <div class="words">
+                {#each splitLineWords as w, k}
+                  {#if k > 0}
+                    <button
+                      class="cut"
+                      class:space={/^\s/.test(w.text)}
+                      class:on={cues.splitAt.includes(k)}
+                      aria-pressed={cues.splitAt.includes(k)}
+                      aria-label="Split before “{w.text.trim()}”"
+                      onclick={() => cues.toggleSplitAt(k)}
+                    ></button>
+                  {/if}<span class="word">{w.text.trim()}</span>
+                {/each}
+              </div>
+            {:else}
+              <span class="what">Choose how to split this line</span>
+            {/if}
           {/if}
-        </span>
-      {/if}
-      <button class="btn small" onclick={() => cues.cancelTool()}>Cancel</button>
-      <button class="btn small primary" class:danger={cues.tool === 'remove'} disabled={!cues.canFinish} onclick={() => cues.finishTool()}>
-        {#if cues.tool === 'merge'}
-          Merge{pickedCount >= 2 ? ` ${pickedCount} lines` : ''}
-        {:else if cues.tool === 'split'}
-          Split{cues.splitAt.length ? ` into ${pieces}` : ''}
         {:else}
-          Remove{pickedCount ? ` ${pickedCount} line${pickedCount > 1 ? 's' : ''}` : ''}
+          <span class="what">
+            {#if pickedCount === 0}
+              Click lines, or press and drag over them
+            {:else}
+              <b>{pickedCount} line{pickedCount > 1 ? 's' : ''}</b> picked
+            {/if}
+          </span>
         {/if}
-      </button>
+      </div>
+      <div class="actions">
+        <button class="btn small" onclick={() => cues.cancelTool()}>Cancel</button>
+        <button class="btn small primary" disabled={!cues.canFinish} onclick={() => cues.finishTool()}>Confirm</button>
+      </div>
     </div>
   {/if}
 
@@ -191,6 +232,9 @@
     onwheel={pauseFollow}
     ontouchmove={pauseFollow}
     onpointerdown={onPointerDown}
+    onpointermove={onPointerMove}
+    onpointerup={onPointerUp}
+    onpointercancel={() => (drag = null)}
     onkeydown={onKeydown}
     role="list"
   >
@@ -304,21 +348,32 @@
     opacity: 0.35;
   }
 
+  /* The active Modify tool: what to do on the left, Cancel / Confirm on the right. */
   .tool-bar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 10px 7px 14px;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 12px 9px 14px;
     border-bottom: 1px solid var(--border);
     background: var(--accent-soft);
     font-size: 12px;
     animation: drop 0.15s var(--ease);
   }
 
-  .tool-bar .what {
+  .tool-bar .info {
+    display: grid;
     flex: 1;
     min-width: 0;
+    justify-items: start;
+    gap: 6px;
+  }
+
+  .tool-bar .title {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .tool-bar .what {
     color: var(--text-2);
   }
 
@@ -327,18 +382,41 @@
     font-weight: 600;
   }
 
-  .tool-bar .btn.danger:not(:disabled) {
-    background: var(--danger);
-    box-shadow: none;
+  .tool-bar .actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
   }
 
-  .split-pick {
-    display: grid;
-    flex: 1 1 100%;
-    gap: 4px;
+  /* Split all / Split at selected */
+  .seg {
+    display: inline-grid;
+    grid-auto-flow: column;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.06);
   }
 
-  .split-pick .words {
+  .seg button {
+    height: 24px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--text-2);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .seg button.on {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  .tool-bar .words {
     color: var(--text);
     font-size: 14px;
     font-weight: 500;

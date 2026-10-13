@@ -200,6 +200,8 @@ class CueStore {
   picked = $state<number[]>([])
   /** Split tool: word indexes to split before (see splitWords in segment.ts). */
   splitAt = $state<number[]>([])
+  /** Split tool: every word, or only at chosen points; null until chosen. */
+  splitMode = $state<'all' | 'selected' | null>(null)
 
   pickedSet = $derived(new Set(this.picked))
 
@@ -214,12 +216,14 @@ class CueStore {
     this.tool = tool
     this.picked = sel === null ? [] : [sel]
     this.splitAt = []
+    this.splitMode = null
   }
 
   cancelTool() {
     this.tool = null
     this.picked = []
     this.splitAt = []
+    this.splitMode = null
   }
 
   /**
@@ -234,7 +238,10 @@ class CueStore {
     const i = this.indexOf(id)
     if (!this.tool || i < 0) return
     if (this.tool === 'split') {
-      if (this.picked[0] !== id) this.splitAt = []
+      if (this.picked[0] !== id) {
+        this.splitAt = []
+        this.splitMode = null
+      }
       this.picked = [id]
       return
     }
@@ -262,10 +269,33 @@ class CueStore {
     this.splitAt = this.splitAt.includes(k) ? this.splitAt.filter((x) => x !== k) : [...this.splitAt, k].sort((a, b) => a - b)
   }
 
-  /** Split tool: split before every word (`words` = the line's word count), or none. */
-  splitEveryWord(words: number) {
-    const all = Array.from({ length: Math.max(0, words - 1) }, (_, k) => k + 1)
-    this.splitAt = this.splitAt.length === all.length ? [] : all
+  /**
+   * Split tool: "all" splits before every word (`words` = the line's word count),
+   * "selected" lets the user choose the points.
+   */
+  chooseSplitMode(mode: 'all' | 'selected', words: number) {
+    this.splitMode = mode
+    this.splitAt = mode === 'all' ? Array.from({ length: Math.max(0, words - 1) }, (_, k) => k + 1) : []
+  }
+
+  /**
+   * Press-and-drag picking (merge and remove), from the line at index `from` to
+   * the one at `to`. Merge picks exactly that run. Remove adds the run to the
+   * lines picked before the drag (`base`), or takes it off when `adding` is false
+   * (the drag started on a picked line).
+   */
+  pickRange(from: number, to: number, base: number[], adding: boolean) {
+    if (this.tool !== 'merge' && this.tool !== 'remove') return
+    const lo = Math.max(0, Math.min(from, to))
+    const hi = Math.min(this.list.length - 1, Math.max(from, to))
+    const run = this.list.slice(lo, hi + 1).map((c) => c.id)
+    if (this.tool === 'merge') {
+      this.picked = run
+      return
+    }
+    const set = new Set(base)
+    for (const id of run) adding ? set.add(id) : set.delete(id)
+    this.picked = this.list.filter((c) => set.has(c.id)).map((c) => c.id)
   }
 
   /** Whether the tool has enough picked to confirm. */

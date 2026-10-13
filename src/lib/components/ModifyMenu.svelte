@@ -77,7 +77,7 @@
 <div class="modify" bind:this={rootEl}>
   <button
     bind:this={triggerEl}
-    class="btn small trigger"
+    class="btn small primary trigger"
     class:on={open || cues.tool !== null}
     {disabled}
     aria-haspopup="menu"
@@ -123,8 +123,7 @@
             <button role="radio" aria-checked={where === 'start'} class:on={where === 'start'} onclick={() => (where = 'start')}>At the beginning</button>
             <button role="radio" aria-checked={where === 'end'} class:on={where === 'end'} onclick={() => (where = 'end')}>At the end</button>
           </div>
-          <button class="btn small primary" onclick={add}>Add {Math.max(1, Math.floor(count) || 1)} line{(Math.floor(count) || 1) > 1 ? 's' : ''}</button>
-          <p class="note">New lines have no length yet — set their start and end times.</p>
+          <button class="btn small primary confirm" onclick={add}>Confirm</button>
         </div>
       {/if}
       <button class="item" role="menuitem" disabled={lines < 1} onclick={() => use('remove')}>
@@ -162,10 +161,10 @@
     gap: 5px;
   }
 
+  /* Open, or a tool in use: a deeper orange so it reads as pressed. */
   .trigger.on {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--on-accent);
+    background: #c2410c;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
   }
 
   .chev {
@@ -175,7 +174,7 @@
   .menu {
     position: fixed;
     z-index: 50;
-    width: 280px;
+    width: 300px;
     overflow-y: auto;
     padding: 5px;
     border: 1px solid var(--border);
@@ -248,8 +247,8 @@
   .add-form {
     display: grid;
     gap: 8px;
-    margin: 2px 4px 6px 35px;
-    padding: 9px;
+    margin: 2px 4px 6px;
+    padding: 10px;
     border-radius: var(--radius-sm);
     background: var(--surface-hover);
     font-size: 12px;
@@ -260,6 +259,10 @@
     align-items: center;
     justify-content: space-between;
     color: var(--text-2);
+  }
+
+  .confirm {
+    justify-content: center;
   }
 
   .add-form input {
@@ -282,8 +285,11 @@
   }
 
   .where button {
-    height: 24px;
+    min-width: 0;
+    height: 26px;
+    padding: 0 6px;
     border: 0;
+    white-space: nowrap;
     border-radius: 5px;
     background: none;
     color: var(--text-2);
@@ -297,9 +303,4 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
   }
 
-  .note {
-    margin: 0;
-    color: var(--text-3);
-    font-size: 11px;
-  }
 </style>

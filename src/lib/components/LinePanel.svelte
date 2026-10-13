@@ -61,22 +61,13 @@
     <header>
       <span class="when">{stamp(cue.start)}</span>
       <span class="words">{cue.text.replace(/\n/g, ' ') || 'Empty line'}</span>
+      <span class="length" title="Length of this line">{(cue.end - cue.start).toFixed(2)} s</span>
     </header>
 
-    <div class="times">
+    <div class="controls">
       <TimeField label="Start" value={cue.start} validate={validateStart} onchange={setStart} onnudge={(d) => setStart(cue.start + d)} />
       <TimeField label="End" value={cue.end} validate={validateEnd} onchange={setEnd} onnudge={(d) => setEnd(cue.end + d)} />
-    </div>
-
-    <div class="foot">
-      <span class="meta">
-        {(cue.end - cue.start).toFixed(2)} s
-        {#each warnings as w}
-          <span class="warn">· {w}</span>
-        {/each}
-      </span>
-      <div class="spacer"></div>
-      <button class="btn small" class:on={looping} onclick={togglePlay}>
+      <button class="btn small primary play" class:on={looping} onclick={togglePlay}>
         {#if looping}
           <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" /></svg>
           Stop
@@ -85,6 +76,9 @@
           Play this line
         {/if}
       </button>
+      {#if warnings.length}
+        <p class="warn">{warnings.join(' · ')}</p>
+      {/if}
     </div>
   {:else}
     <p class="blank">
@@ -94,23 +88,26 @@
 </section>
 
 <style>
+  /* Rows with matching edges: the line (its length on the right), Start on the
+     left and End on the right, any warning, then Play across the full width. */
   .line-panel {
     display: grid;
-    align-content: start;
-    gap: 8px;
+    align-content: center;
+    gap: 10px;
     /* Same height whether empty or filled, so the transcript above never jumps. */
     min-height: 136px;
-    padding: 10px 12px;
+    padding: 12px 14px;
   }
 
   header {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
 
   .when {
+    flex: none;
     font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--accent-text);
@@ -120,48 +117,48 @@
     flex: 1;
     min-width: 0;
     font-weight: 500;
-    line-height: 1.6;
+    line-height: 1.5;
   }
 
-  .times {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 14px;
-  }
-
-  .foot {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .meta {
-    font-size: 12px;
+  .length {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--surface-hover);
     color: var(--text-2);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    gap: 10px 16px;
+  }
+
+  .play {
+    grid-column: 1 / -1;
+    order: 1;
+    justify-content: center;
+    height: 30px;
+  }
+
+  .play.on {
+    background: #c2410c;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
   }
 
   .warn {
+    grid-column: 1 / -1;
+    margin: 0;
     color: #c27c0e;
-  }
-
-  .spacer {
-    flex: 1;
-  }
-
-  .line-panel:has(.blank) {
-    align-content: center;
+    font-size: 12px;
   }
 
   .blank {
     margin: 0;
     color: var(--text-3);
     text-align: center;
-  }
-
-  .btn.on {
-    background: var(--accent);
-    border-color: transparent;
-    color: var(--on-accent);
   }
 </style>
